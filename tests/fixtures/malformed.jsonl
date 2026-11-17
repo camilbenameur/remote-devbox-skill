@@ -1,0 +1,8 @@
+not json at all
+
+[1, 2, 3]
+{"type": "user", "truncated
+{"type": "user", "entrypoint": "claude-desktop", "cwd": "/home/user/dev/app", "timestamp": "2026-11-09T08:00:00.000Z", "message": {"role": "user", "content": "do X"}}
+"just a string"
+{"type": "assistant", "timestamp": "2026-11-09T08:01:00.000Z", "message": {"role": "assistant", "content": [{"type": "text", "text": "ok"}], "model": "claude-opus-5-5", "stop_reason": "end_turn"}}
+{broken
