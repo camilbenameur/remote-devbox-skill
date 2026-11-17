@@ -135,6 +135,29 @@ and [references/troubleshooting.md](references/troubleshooting.md) for known pro
 | `host/systemd/`, `host/desktop/` | User services; screen menu, task bar and browser shortcut |
 | `references/` | How it works, providers, troubleshooting, backup and restore, prompt for an autonomous migration session |
 
+## Development
+
+```bash
+bash scripts/check.sh
+```
+
+runs what CI runs (`.github/workflows/ci.yml`): `bash -n` on every shell script, `shellcheck` at
+`warning` severity (style and info notes are not enforced), `py_compile`, the unit tests and the
+relay's built-in `test` subcommand. It needs `python3` (3.12, as on the Ubuntu 24.04 host) and
+`shellcheck`.
+
+The tests cover `host/bin/devbox-relay`, the only substantial logic in the repo: transcript
+parsing, the resume decision and its thresholds, state handling, and a full watch pass with the
+`claude` CLI, Desktop detection and the relay launch faked. They use only the standard library:
+
+```bash
+python3 -B -m unittest discover -s tests -v
+```
+
+Transcript fixtures are in `tests/fixtures/`. The tests redirect every path of the daemon to a
+temporary directory and never run `claude`. The installers (`host/*.sh`, `client/`) change a
+machine and are only syntax-checked and linted, not run.
+
 ## License
 
 MIT
