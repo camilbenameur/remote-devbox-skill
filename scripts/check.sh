@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Local and CI checks: bash -n, shellcheck, py_compile, unit tests.
+# Local and CI checks: bash -n, shellcheck, py_compile, unit tests (relay, and the hardening claims and
+# file:line references of docs/threat-model.md).
 # Usage: bash scripts/check.sh
 set -euo pipefail
 
@@ -17,7 +18,7 @@ SHELL_FILES=(
   host/bin/yt-cookies
 )
 # Python: the relay daemon has no .py extension.
-PY_FILES=(host/bin/devbox-relay tests/test_relay.py)
+PY_FILES=(host/bin/devbox-relay tests/test_relay.py tests/test_hardening_claims.py)
 
 # Severity gate: warning and error. Style/info notes are advisory and not enforced.
 SHELLCHECK_SEVERITY=warning

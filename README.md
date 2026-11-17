@@ -97,6 +97,11 @@ login`, `claude` + `/login` on the server, and the one-time Remote Control activ
 
 ## Security notes
 
+The full model (assets, trust boundaries, threats, the mitigations the scripts implement with
+`file:line` references, residual risks and recommended settings) is in
+[docs/threat-model.md](docs/threat-model.md). A test checks its references against the scripts.
+In short:
+
 - Every session can drive the shared Chrome, and agents read web pages with it: a malicious page can
   try to steer them (prompt injection). Sign in only to what agents need. The server's `CLAUDE.md`
   tells them to ask before sending, posting, applying or paying, and never to type passwords.
@@ -133,6 +138,7 @@ and [references/troubleshooting.md](references/troubleshooting.md) for known pro
 | `host/50-backup.sh`, `host/backup/` | Optional: nightly encrypted backup with restic (script, system units, exclusions, Google Drive sign-in helper) |
 | `host/bin/` | `devbox-browser`, `devbox-chrome`, `devbox-novnc`, `devbox-relay`, `claude-task`, `yt-cookies` |
 | `host/systemd/`, `host/desktop/` | User services; screen menu, task bar and browser shortcut |
+| `docs/threat-model.md` | Assets, trust boundaries, threats, mitigations with `file:line` references, residual risks |
 | `references/` | How it works, providers, troubleshooting, backup and restore, prompt for an autonomous migration session |
 
 ## Development
@@ -146,7 +152,12 @@ runs what CI runs (`.github/workflows/ci.yml`): `bash -n` on every shell script,
 relay's built-in `test` subcommand. It needs `python3` (3.12, as on the Ubuntu 24.04 host) and
 `shellcheck`.
 
-The tests cover `host/bin/devbox-relay`, the only substantial logic in the repo: transcript
+`tests/test_hardening_claims.py` reads the scripts as text and asserts the settings the threat
+model relies on (sshd policy, firewall rules, loopback/tailnet bindings, API-key guard, Samba
+settings), and that every `file:line` reference in `docs/threat-model.md` points at the quoted text.
+It runs nothing and changes nothing.
+
+The relay tests cover `host/bin/devbox-relay`, the only substantial logic in the repo: transcript
 parsing, the resume decision and its thresholds, state handling, and a full watch pass with the
 `claude` CLI, Desktop detection and the relay launch faked. They use only the standard library:
 
