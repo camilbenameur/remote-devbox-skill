@@ -1,145 +1,167 @@
 # remote-devbox
 
-A Claude Code skill that moves your Claude Code sessions off your laptop and onto a Linux server
-you rent, while you keep using the Claude desktop app exactly as before. It works on your Claude
-subscription, not on API credits, and your sessions keep going when your computer is off.
+<p align="center">
+  <img src="docs/hero.png" alt="Close your laptop. Your Claude Code sessions keep working.">
+</p>
 
-> **AI agents:** if the user asked you to set this up, clone this repository into
-> `~/.claude/skills/remote-devbox` and follow [SKILL.md](SKILL.md) phase by phase, because a
-> summarized web view of this page loses details. If they only shared the link, ask them what they
-> want first.
+**Close your laptop. Your Claude Code sessions keep working.**
 
-## Why
+You tell Claude Code "Set up a remote devbox". It walks you through renting a Linux server and
+turns it into the machine where your Claude Code sessions run. Your Claude desktop app stays the
+interface, so sessions keep going when your laptop sleeps.
 
-The desktop app can run its Code sessions on a remote machine over SSH. That is great for a laptop
-short on RAM, but a bare server is not a dev machine: no browser with your accounts, no screen, none
-of your skills or rules, and sessions that stall once your computer sleeps. This skill fills those
-gaps and walks an agent through the whole setup, from picking a server to a final check.
+- **Cost:** 0 EUR (Oracle free tier, not always in stock) to about 17 EUR a month (Contabo). No
+  API credits: it uses your Claude subscription.
+- **You do:** sign up, pay, click Create, sign in to Tailscale and GitHub. About 1 hour, mostly waiting.
+- **Claude never** types your passwords or card, solves a captcha, or clicks the final order button.
+- **Trust:** MIT, scripts you can read, SSH key-only, and nothing public once Tailscale works. [Security](#security)
 
-```mermaid
-flowchart LR
-  subgraph PC["Your computer"]
-    D["Claude desktop app<br/>(interface only)"]
-  end
-  subgraph VPS["Devbox: Linux server on your tailnet"]
-    S["Claude Code sessions<br/>shell, tests, installs"]
-    C["Shared Chrome<br/>with your accounts"]
-    P["Blank Chrome<br/>per session"]
-    R["devbox-relay<br/>resumes cut sessions"]
-    RC["devbox-rc<br/>Remote Control server"]
-    V["Virtual screen<br/>noVNC :6080"]
-  end
-  W["claude.ai/code<br/>phone app"]
-  D -- "SSH over Tailscale" --> S
-  S -- "MCP chrome" --> C
-  S -- "MCP playwright" --> P
-  C --- V
-  R -. "computer off" .-> S
-  W <--> RC
-```
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+[![CI](https://github.com/camilbenameur/remote-devbox-skill/actions/workflows/ci.yml/badge.svg)](https://github.com/camilbenameur/remote-devbox-skill/actions/workflows/ci.yml)
+![Ubuntu 24.04](https://img.shields.io/badge/Ubuntu-24.04-E95420)
 
-## What you get
+## Install
 
-| Part | What it does |
-|---|---|
-| Desktop sessions over SSH | The Code tab, unchanged; everything runs on the server. Worktrees in `~/worktrees`, projects in `~/dev`. |
-| `chrome` MCP server | One Chrome on the server, signed in to your accounts once, shared by every session. |
-| `playwright` MCP server | A blank, isolated headless Chrome per session for tests and public pages. |
-| Virtual screen | Watch or use the shared Chrome from any browser on your tailnet: `http://devbox:6080/vnc.html`. |
-| `devbox-relay` | When your computer has been gone for 10 minutes and a session was cut (expired sign-in, dead process, permission question nobody answers), it resumes the session in the background with its whole conversation, as `relay · <name>`, visible in claude.ai/code and the phone app. When you come back, a hook tells the original session not to redo the work. |
-| `devbox-rc` | A Remote Control server: sessions you start from claude.ai/code or the phone app run on the server from the first message. |
-| `claude-task` | Long Claude Code sessions in tmux that agents can start, read and answer. |
-| File share (optional) | The server's home folder as a network drive on your computer (`Z:` in Explorer, Finder on macOS), over Tailscale only, to open what sessions write. |
-| Nightly backup (optional) | An encrypted, incremental restic backup to storage off the provider (Google Drive, S3-compatible, B2, SFTP): home folder, signed-in Chrome profile, system config and a rebuild manifest, with 14 days / 8 weeks / 12 months of history, alerts and a full restore runbook. |
-| Config mirroring | Your global `CLAUDE.md` (with a header that explains the server to Claude), skills, memory and plugin hooks, copied over. |
-| Hardening | Key-only SSH restricted to one user, public port 22 closed once Tailscale works, ufw, fail2ban, unattended upgrades, a guard against API keys. |
+**You need:** a paid Claude plan with Claude Code and the desktop app, a free Tailscale account, a
+GitHub account, an email address and a bank card for the provider (Oracle asks for one even on the
+free tier).
 
-## Install: one sentence in Claude Code
+Run it from a **local** Claude Code session (desktop app, CLI or IDE) on your own computer. The
+devbox does not exist yet. Use one method only (two would install the skill twice).
 
-Open a Claude Code session on your computer (desktop app, CLI or IDE) and send:
+**1. Ask Claude Code.** Send this sentence:
 
 ```
 Set up a remote devbox with https://github.com/camilbenameur/remote-devbox-skill
 ```
 
-The agent clones the skill and guides you. You do the parts only a human should do: choosing and
-paying for the server, typing the server password once, confirming the host key, signing in to
-GitHub, Tailscale, Claude and your websites, and two clicks in the desktop app. Count about an hour,
-most of it waiting for installs.
+**2. Plugin.** Type these two commands yourself in a Claude Code session:
 
-### Manual install
+```
+/plugin marketplace add camilbenameur/remote-devbox-skill
+/plugin install remote-devbox@remote-devbox-skill
+```
+
+**3. Clone.**
 
 ```bash
 git clone https://github.com/camilbenameur/remote-devbox-skill ~/.claude/skills/remote-devbox
 ```
 
-Then follow [SKILL.md](SKILL.md) yourself. In short:
+Count about an hour, mostly waiting for installs.
 
-```powershell
-# Windows
-powershell -ExecutionPolicy Bypass -File $HOME\.claude\skills\remote-devbox\client\windows\setup-devbox.ps1 -HostAddress 203.0.113.10 -InitialUser root
-```
-```bash
-# macOS / Linux
-bash ~/.claude/skills/remote-devbox/client/unix/setup-devbox.sh --host 203.0.113.10 --initial-user root
-```
+> **AI agents:** follow [llms.txt](llms.txt), then read [SKILL.md](SKILL.md) fully. A summary of
+> this page loses details.
 
-then Tailscale and `30-root-lockdown.sh`, the SSH environment in the desktop app, `devbox-browser
-login`, `claude` + `/login` on the server, and the one-time Remote Control activation.
+## What setup looks like
 
-## Requirements
+The default is guided mode ([details](references/guided-mode.md)):
 
-- The Claude desktop app with Claude Code on your plan. Windows needs OpenSSH 9.4 or newer.
-- A KVM server with Ubuntu 24.04, ideally x86_64 with 16 to 24 GB of RAM. See
-  [references/providers.md](references/providers.md) for sizing and options, including Oracle
-  Cloud's free Arm tier.
-- A free Tailscale account, and a GitHub account for `gh`.
+- Claude opens the provider pages in your browser, explains each step and pre-fills the order form
+  with your public SSH key.
+- You sign up, pay and click Create.
+- Claude bootstraps, hardens and connects the server.
+- Claude signs you in to the shared Chrome through a screen in your browser.
+- A final check confirms that every part works.
 
-## Security notes
+Claude never types your passwords or card details, never solves a captcha and never clicks the
+final order button. Those steps stay with you.
 
-The full model (assets, trust boundaries, threats, the mitigations the scripts implement with
-`file:line` references, residual risks and recommended settings) is in
-[docs/threat-model.md](docs/threat-model.md). A test checks its references against the scripts.
-In short:
+## Architecture
 
-- Every session can drive the shared Chrome, and agents read web pages with it: a malicious page can
-  try to steer them (prompt injection). Sign in only to what agents need. The server's `CLAUDE.md`
-  tells them to ask before sending, posting, applying or paying, and never to type passwords.
-- Automating some websites breaks their terms of service and can get an account blocked. Keep a
-  human pace.
-- The dev user has passwordless sudo, convenient for installs; the header asks Claude to check with
-  you before system changes. `SUDO_NOPASSWD=0` removes it (set a password first).
-- The SSH key has no passphrase because the desktop app must connect without a prompt. Keep it on
+![Architecture: the desktop app talks to the devbox over SSH on your tailnet](docs/architecture.svg)
+
+- The Claude desktop app is only the interface. It connects to the server over SSH, through
+  Tailscale.
+- The Claude Code sessions run on the server: shell, tests, installs, git.
+- Nothing listens on the public internet except what the provider needs. Services bind to
+  loopback or the tailnet.
+
+See [references/how-it-works.md](references/how-it-works.md) for the mechanics.
+
+## What you get
+
+| Part | What it does |
+|---|---|
+| Sessions over SSH | The desktop Code tab, unchanged. Projects in `~/dev`, worktrees in `~/worktrees`. |
+| Chrome | One shared Chrome signed in to your accounts, plus a blank Chrome per session for tests. |
+| Virtual screen | Watch or use the shared Chrome from any browser on your tailnet. |
+| `devbox-relay` | After 10 minutes without your computer, it resumes a cut session in the background. In 4 weeks of daily use it resumed a session 3 times, each time for a question or permission left unanswered. |
+| `devbox-rc` | Remote Control server: sessions started from claude.ai/code or the phone app run on the server. |
+| `claude-task` and `notif` | Long sessions in tmux that agents can start and read. `notif` sends a push notification through ntfy. |
+| Optional | File share of the home folder over Tailscale ([file-share](references/file-share.md)); nightly encrypted backup ([backup](references/backup.md)). |
+
+On non-Oracle hosts the scripts use ufw. On Oracle's Ubuntu image they keep Oracle's own iptables
+firewall (detected automatically only on that image; other hosts opt in with `FW_BACKEND=iptables`).
+
+Daily habits are in [references/daily-use.md](references/daily-use.md).
+
+## Which server
+
+Seen in December 2026. Check the live page before you order: prices and stock change.
+
+| Option | Size | Price | Note |
+|---|---|---|---|
+| Oracle Always Free (arm64) | 2 OCPU, 12 GB per Oracle's docs | 0 EUR | Capacity is a lottery. Not tested end to end as a full devbox. [Order guide](references/order-oracle.md) |
+| Contabo | 8 vCPU, 24 GB, 300 GB disk | about 15 to 17 EUR a month, VAT included | The reference devbox. [Order guide](references/order-contabo.md) |
+| Hetzner | 8 vCPU, 16 GB | about 16.50 EUR a month | Hourly billing. Out of stock on 06/12/2026. [Order guide](references/order-hetzner.md) |
+| OVH VPS-4 | 24 GB | about 20 EUR a month | No order guide yet. Was out of stock on 08/11/2026. |
+
+Contabo's figure includes VAT; the others are ex-VAT or tracker figures. Details, sizing and caveats:
+[references/providers.md](references/providers.md).
+
+Real usage of the reference devbox (8 vCPU, 24 GB): about 20 Claude Code sessions plus the shared
+Chrome. RAM runs short before CPU does, so prefer RAM.
+
+## When not to use it
+
+- Your work only needs a repository: Claude Code on the web needs no server.
+- You already have an always-on machine: Remote Control alone may be enough.
+- You need a box a few hours a day: pay-per-use sandboxes cost less.
+- You are on Team or Enterprise: look at self-hosted environments first.
+
+## Security
+
+One box holds your subscription session, your signed-in cookies and sudo. Be clear about that.
+
+- Agents read web pages with the shared Chrome. A malicious page can try to steer them (prompt
+  injection). Sign in only to what agents need.
+- The SSH key has no passphrase, because the desktop app must connect without a prompt. Keep it on
   your computer only.
-- Never put `ANTHROPIC_API_KEY` on the server, or usage moves to API billing.
-- The optional backup is encrypted before it leaves the server: the storage provider, or someone
-  who gets into your cloud account alone, cannot read it. Its password and cloud token sit on the
-  server, readable through sudo: someone who takes over the server can read and delete the
-  backups. Keep a copy of the password in your password manager to rebuild.
+- Never put `ANTHROPIC_API_KEY` on the server, or usage moves to API billing. The scripts guard
+  against it.
+- Services listen on loopback or the tailnet. SSH is key-only, and public port 22 is closed once
+  Tailscale works.
+- The optional backup is encrypted before it leaves the server. Its password sits on the server.
+- Automating some websites breaks their terms of service.
+
+Full model, with `file:line` references: [docs/threat-model.md](docs/threat-model.md).
 
 ## Limits
 
-The desktop app's SSH internals (helper process, token refresh, restart on reconnect) are not a
-public interface, and this was built against the versions of November 2026. See
-[references/how-it-works.md](references/how-it-works.md) for the mechanics and what was not tested,
-and [references/troubleshooting.md](references/troubleshooting.md) for known problems.
+- It relies on the desktop app's SSH internals. They are not a public interface. It was tested
+  with versions of November and December 2026.
+- arm64 is not tested end to end as a full devbox.
+- The Oracle firewall helper is unit-tested against a saved copy of the image's rules file, and its
+  output parses with `iptables-restore --test`. It has not been applied to a real host yet.
+- The Windows client scripts are not covered by CI.
 
-## Files
+More in [references/how-it-works.md](references/how-it-works.md) and
+[references/troubleshooting.md](references/troubleshooting.md).
+
+## Repository map
 
 | Path | Role |
 |---|---|
-| `SKILL.md` | The runbook the agent follows |
-| `client/windows/`, `client/unix/` | `setup-devbox` (full install from your computer), `sync-claude-config` (CLAUDE.md, skills, memory) |
-| `templates/host-header.md` | What the server's `CLAUDE.md` says about the server |
-| `host/10-root-bootstrap.sh` | System, security and packages (root); `--lock-ssh` restricts SSH to the dev user |
-| `host/20-user-setup.sh` | User tools, MCP servers, screen, relay, Remote Control |
-| `host/30-root-lockdown.sh` | Closes public SSH once Tailscale works |
-| `host/40-file-share.sh` | Optional: SMB share of the home folder, tailnet only |
-| `host/50-backup.sh`, `host/backup/` | Optional: nightly encrypted backup with restic (script, system units, exclusions, Google Drive sign-in helper) |
-| `host/bin/` | `devbox-browser`, `devbox-chrome`, `devbox-novnc`, `devbox-relay`, `claude-task`, `yt-cookies` |
-| `host/systemd/`, `host/desktop/` | User services; screen menu, task bar and browser shortcut |
-| `docs/threat-model.md` | Assets, trust boundaries, threats, mitigations with `file:line` references, residual risks |
-| `references/` | How it works, providers, troubleshooting, backup and restore, prompt for an autonomous migration session |
+| `SKILL.md`, `llms.txt` | The runbook for the agent, and its install entry point |
+| `.claude-plugin/` | Plugin and marketplace manifests |
+| `client/windows/`, `client/unix/` | Setup from your computer; sync of CLAUDE.md, skills, memory |
+| `host/` | Scripts that run on the server: `10-root-bootstrap.sh`, `20-user-setup.sh`, `30-root-lockdown.sh`, `40-file-share.sh`, `50-backup.sh` |
+| `host/bin/`, `host/systemd/` | Helpers (`devbox-browser`, `devbox-relay`, `claude-task`, `notif`) and user services |
+| `templates/` | What the server's `CLAUDE.md` says about the server |
+| `references/` | Order guides, providers, guided mode, daily use, troubleshooting, backup |
+| `docs/` | Threat model and architecture |
+| `tests/`, `scripts/check.sh` | Tests and the checks CI runs |
 
 ## Development
 
@@ -147,27 +169,18 @@ and [references/troubleshooting.md](references/troubleshooting.md) for known pro
 bash scripts/check.sh
 ```
 
-runs what CI runs (`.github/workflows/ci.yml`): `bash -n` on every shell script, `shellcheck` at
-`warning` severity (style and info notes are not enforced), `py_compile`, the unit tests and the
-relay's built-in `test` subcommand. It needs `python3` (3.12, as on the Ubuntu 24.04 host) and
-`shellcheck`.
+This runs what CI runs (`.github/workflows/ci.yml`): `bash -n` and `shellcheck` at `warning`
+severity, `py_compile`, the unit tests and the relay's `test` subcommand. It needs `python3`
+(3.12) and `shellcheck`.
 
-`tests/test_hardening_claims.py` reads the scripts as text and asserts the settings the threat
-model relies on (sshd policy, firewall rules, loopback/tailnet bindings, API-key guard, Samba
-settings), and that every `file:line` reference in `docs/threat-model.md` points at the quoted text.
-It runs nothing and changes nothing.
+- `tests/test_hardening_claims.py` reads the scripts as text. It checks the settings the threat
+  model relies on and that every `file:line` reference in `docs/threat-model.md` is correct.
+- `tests/test_relay.py` covers `host/bin/devbox-relay`: transcript parsing, the resume decision,
+  state handling and a full watch pass with `claude` faked. Run it with
+  `python3 -B -m unittest discover -s tests -v`.
 
-The relay tests cover `host/bin/devbox-relay`, the only substantial logic in the repo: transcript
-parsing, the resume decision and its thresholds, state handling, and a full watch pass with the
-`claude` CLI, Desktop detection and the relay launch faked. They use only the standard library:
-
-```bash
-python3 -B -m unittest discover -s tests -v
-```
-
-Transcript fixtures are in `tests/fixtures/`. The tests redirect every path of the daemon to a
-temporary directory and never run `claude`. The installers (`host/*.sh`, `client/`) change a
-machine and are only syntax-checked and linted, not run.
+The installers change a machine, so they are only syntax-checked and linted, not run. See
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

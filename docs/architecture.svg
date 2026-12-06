@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760" role="img" aria-labelledby="t d">
+  <title id="t">remote-devbox architecture</title>
+  <desc id="d">The Claude desktop app on your computer is only the interface. Over SSH on a private Tailscale network, Claude Code sessions run on a Linux devbox with a shared signed-in Chrome, a blank Chrome per session, a virtual screen, a relay that resumes cut sessions, a Remote Control server for claude.ai and the phone app, long tasks in tmux and a nightly encrypted backup.</desc>
+  <defs>
+    <style>
+      .bg{fill:#0b0f1a}
+      .panel{fill:#111729;stroke:#253050;stroke-width:1.5}
+      .card{fill:#161e35;stroke:#2c3a62;stroke-width:1.2}
+      .hot{fill:#1d1a12;stroke:#ffb547;stroke-width:1.5}
+      .h{font:700 15px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#e8ecf5;letter-spacing:.02em}
+      .k{font:700 11px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#ffb547;letter-spacing:.14em}
+      .s{font:400 13px -apple-system,'Segoe UI',Helvetica,Arial,sans-serif;fill:#a3adc6}
+      .m{font:600 13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#e8ecf5}
+      .ms{font:400 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#8a94ad}
+      .wire{stroke:#ffb547;stroke-width:2;fill:none}
+      .wire2{stroke:#7aa2f7;stroke-width:1.6;fill:none;stroke-dasharray:5 5}
+      .wire3{stroke:#53617f;stroke-width:1.4;fill:none}
+      .lbl{font:600 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#ffb547}
+      .lbl2{font:600 12px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;fill:#7aa2f7}
+    </style>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#ffb547"/></marker>
+    <marker id="b" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7aa2f7"/></marker>
+    <marker id="c" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#53617f"/></marker>
+  </defs>
+
+  <rect class="bg" width="1200" height="760" rx="22"/>
+
+  <!-- left: your computer -->
+  <text class="k" x="40" y="58">YOUR COMPUTER</text>
+  <rect class="panel" x="40" y="72" width="290" height="250" rx="14"/>
+  <!-- laptop glyph with moon -->
+  <rect x="70" y="100" width="74" height="48" rx="5" fill="none" stroke="#53617f" stroke-width="2"/>
+  <path d="M60 154h94" stroke="#53617f" stroke-width="3" stroke-linecap="round"/>
+  <path d="M112 112a10 10 0 1 0 9 14a8 8 0 1 1 -9 -14z" fill="#7aa2f7"/>
+  <text class="ms" x="160" y="118">may sleep,</text>
+  <text class="ms" x="160" y="136">close or go offline</text>
+  <text class="h" x="64" y="194">Claude desktop app</text>
+  <text class="s" x="64" y="216">Code tab, unchanged.</text>
+  <text class="s" x="64" y="236">Draws the interface only:</text>
+  <text class="s" x="64" y="256">nothing heavy runs here.</text>
+  <text class="ms" x="64" y="296">Tailscale · ssh devbox</text>
+
+  <text class="k" x="40" y="368">YOU, ONCE</text>
+  <rect class="panel" x="40" y="382" width="290" height="98" rx="14"/>
+  <text class="h" x="64" y="414">Any browser on your tailnet</text>
+  <text class="ms" x="64" y="436">http://devbox:6080</text>
+  <text class="s" x="64" y="462">Sign in to your sites; agents reuse them.</text>
+
+  <text class="k" x="40" y="506">ANYWHERE</text>
+  <rect class="panel" x="40" y="520" width="290" height="104" rx="14"/>
+  <text class="h" x="64" y="554">claude.ai/code · phone app</text>
+  <text class="s" x="64" y="580">Start or follow sessions that</text>
+  <text class="s" x="64" y="600">run on the devbox, computer off.</text>
+
+  <text class="k" x="40" y="664">SETUP</text>
+  <text class="s" x="40" y="688">One sentence to Claude Code. It opens</text>
+  <text class="s" x="40" y="708">the pages; you sign in, pay and approve.</text>
+
+  <!-- right: devbox -->
+  <text class="k" x="410" y="58">DEVBOX · UBUNTU 24.04 ON A SERVER YOU RENT (OR ORACLE'S FREE TIER)</text>
+  <rect class="panel" x="410" y="72" width="750" height="648" rx="16"/>
+
+  <!-- sessions -->
+  <rect class="hot" x="436" y="98" width="698" height="112" rx="12"/>
+  <circle cx="462" cy="124" r="5" fill="#ffb547"/>
+  <text class="h" x="476" y="129">Claude Code sessions, on your subscription</text>
+  <text class="s" x="462" y="156">Shell, tests, installs, git worktrees, many in parallel. Same global CLAUDE.md, skills,</text>
+  <text class="s" x="462" y="176">memory and plugin hooks as on your computer. No API key on the box.</text>
+  <text class="ms" x="462" y="198">~/dev/&lt;project&gt; · ~/worktrees</text>
+
+  <!-- browsers -->
+  <rect class="card" x="436" y="250" width="340" height="128" rx="12"/>
+  <text class="m" x="458" y="278">MCP chrome</text>
+  <text class="h" x="458" y="304">Shared Chrome, signed in</text>
+  <text class="s" x="458" y="328">Your accounts, one browser for all</text>
+  <text class="s" x="458" y="348">sessions. Each opens its own tab.</text>
+  <text class="ms" x="458" y="368">CDP 127.0.0.1:9222</text>
+
+  <rect class="card" x="794" y="250" width="340" height="128" rx="12"/>
+  <text class="m" x="816" y="278">MCP playwright</text>
+  <text class="h" x="816" y="304">Blank Chrome per session</text>
+  <text class="s" x="816" y="328">Isolated, no accounts: tests,</text>
+  <text class="s" x="816" y="348">public pages, screenshots.</text>
+  <text class="ms" x="816" y="368">headless</text>
+
+  <rect class="card" x="436" y="398" width="340" height="66" rx="12"/>
+  <text class="h" x="458" y="426">Virtual screen</text>
+  <text class="ms" x="458" y="450">Xvnc + noVNC :6080, tailnet only</text>
+
+  <rect class="card" x="794" y="398" width="340" height="66" rx="12"/>
+  <text class="h" x="816" y="426">claude-task</text>
+  <text class="ms" x="816" y="450">long sessions in tmux</text>
+
+  <!-- continuity -->
+  <text class="k" x="436" y="506">WHEN YOUR COMPUTER IS OFF</text>
+  <rect class="card" x="794" y="520" width="340" height="104" rx="12"/>
+  <text class="m" x="816" y="548">devbox-relay</text>
+  <text class="s" x="816" y="572">Finds sessions cut by an expired</text>
+  <text class="s" x="816" y="592">sign-in, a dead process or an</text>
+  <text class="s" x="816" y="612">unanswered prompt; resumes them.</text>
+
+  <rect class="card" x="436" y="520" width="340" height="104" rx="12"/>
+  <text class="m" x="458" y="548">devbox-rc</text>
+  <text class="s" x="458" y="572">Remote Control server: sessions</text>
+  <text class="s" x="458" y="592">started from claude.ai or the</text>
+  <text class="s" x="458" y="612">phone run here from message one.</text>
+
+  <rect class="card" x="436" y="642" width="698" height="56" rx="12"/>
+  <text class="m" x="458" y="676">devbox-backup</text>
+  <text class="s" x="580" y="676">optional · nightly, encrypted, incremental (restic) to Drive, S3, B2 or SFTP</text>
+
+  <!-- wires -->
+  <path class="wire" d="M330 196 H436" marker-end="url(#a)"/>
+  <text class="lbl" x="342" y="186">SSH</text>
+  <text class="lbl" x="342" y="214">tailnet</text>
+
+  <path class="wire2" d="M330 572 H436" marker-start="url(#b)" marker-end="url(#b)"/>
+
+  <path class="wire3" d="M330 431 H436" marker-end="url(#c)"/>
+
+  <path class="wire3" d="M606 210 V250" marker-end="url(#c)"/>
+  <path class="wire3" d="M964 210 V250" marker-end="url(#c)"/>
+  <path class="wire3" d="M606 378 V398" marker-start="url(#c)"/>
+</svg>

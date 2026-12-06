@@ -1,0 +1,14 @@
+{
+  "name": "remote-devbox-skill",
+  "description": "Remote devbox setup skill for Claude Code",
+  "owner": { "name": "camilbenameur" },
+  "plugins": [
+    {
+      "name": "remote-devbox",
+      "source": "./",
+      "description": "Set up a remote Linux devbox for Claude Code sessions",
+      "category": "devops",
+      "tags": ["ssh", "vps", "devbox"]
+    }
+  ]
+}

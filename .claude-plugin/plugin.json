@@ -1,0 +1,10 @@
+{
+  "name": "remote-devbox",
+  "description": "Set up a remote Linux devbox where Claude desktop runs Claude Code sessions over SSH",
+  "author": { "name": "camilbenameur" },
+  "homepage": "https://github.com/camilbenameur/remote-devbox-skill",
+  "repository": "https://github.com/camilbenameur/remote-devbox-skill",
+  "license": "MIT",
+  "keywords": ["devbox", "ssh", "vps", "remote", "claude-code"],
+  "skills": ["."]
+}

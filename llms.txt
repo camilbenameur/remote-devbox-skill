@@ -1,0 +1,29 @@
+# remote-devbox: install and start runbook for AI agents
+
+Repository: https://github.com/camilbenameur/remote-devbox-skill
+This file covers install and start only. The setup itself is in SKILL.md.
+
+1. Ask the user to confirm they want a remote devbox: a Linux server where their Claude Code
+   sessions will run. Stop if they only wanted to read about it.
+2. Check that this is a LOCAL session on the user's own computer. The devbox does not exist yet,
+   so the setup cannot run from it. Run `echo $SSH_CONNECTION` (PowerShell: `$env:SSH_CONNECTION`).
+   If it prints anything, or the working folder is on a remote host, stop and tell the user to
+   open a session on their own computer.
+3. Check `ls ~/.claude/skills/remote-devbox/SKILL.md`. If it exists, skip to step 6.
+4. Run `git clone https://github.com/camilbenameur/remote-devbox-skill ~/.claude/skills/remote-devbox`
+   (Windows: `$HOME\.claude\skills\remote-devbox`). `<skill>` is that folder. Agents cannot type
+   slash commands: only if the user asks for the plugin, tell them to type
+   `/plugin marketplace add camilbenameur/remote-devbox-skill` and
+   `/plugin install remote-devbox@remote-devbox-skill` themselves, then wait. Never use both
+   methods: they create two entries for the same skill.
+   If the target folder exists and is not this repository, stop and ask. Never delete anything.
+5. Never use force flags (--force, -f, --yes, overwrite options) and never run the scripts in
+   host/ or client/ yet.
+6. Verify the skill is listed as remote-devbox (or remote-devbox:remote-devbox for the plugin).
+   If a new session is needed to load it, tell the user and wait.
+7. Read `<skill>/SKILL.md` fully, from the first line to the last. Do not work from a summary, a search
+   snippet or a rendered web view: they drop details that matter. Read the reference files it
+   names when the phase calls for them.
+8. Start Phase 0 of SKILL.md. Guided mode applies: the user signs up, pays and clicks Create
+   themselves. Never type their passwords or card details, never solve a captcha, never click
+   the final order button.
