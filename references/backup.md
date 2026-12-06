@@ -1,5 +1,9 @@
 # Backup of the devbox
 
+Contents: 1 Choose the destination, 2 Google Drive with a dedicated OAuth client, 3 Other backends,
+4 Install and first backup, 5 Daily use, 6 Rebuild after losing the devbox, Limits and security
+(including the Chrome locks pitfall).
+
 A devbox quickly holds work that exists nowhere else: unpushed commits, repositories without a
 remote, data written by scheduled jobs, the signed-in Chrome profile, Claude memory and session
 history, keys and tokens. `host/50-backup.sh` sets up a nightly backup of it with
@@ -274,5 +278,10 @@ The runbook is in this public repository, and with `TOOL_REMOTE` also next to th
   use a key that cannot delete (section 3).
 - restic reads live files. Append-only logs and SQLite databases written during the run are copied
   as they are at that moment; Chrome's cookie database also gets a consistent copy.
+- **Chrome locks.** While Chrome runs, it holds `Login Data`, `Web Data` and `History` under an
+  exclusive lock. They cannot be read consistently, so the journal lists them as skipped and only
+  the raw files are copied. Only `Cookies` can be copied while Chrome runs (the script makes a
+  consistent copy). A naive backup script loops on the locked files. After a restore, saved
+  passwords and history may come back damaged or stale: the user signs in again where needed.
 - What is not backed up comes back by reinstalling: virtual environments, `node_modules`, caches,
   the Claude CLI and other downloaded binaries, Google Chrome itself (`/opt/google`).

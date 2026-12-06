@@ -41,8 +41,12 @@ On this machine:
     unanswered), it resumes that session by itself in the background, with the whole
     conversation, under the name "relay · <name>" (`claude agents`, claude.ai/code). Log:
     `~/dev/_relay/log.md`.
-  - If, at startup, a message says THIS session was relayed: tell the user and do not resume the
-    task here without their approval, otherwise it would be done twice.
+  - A session named "relay · <name>" IS the continuation of a cut session: first check what the
+    interrupted command already did (files, sent messages, git state), then continue without
+    asking. Sending, publishing, spending or deleting still need the user's approval.
+  - Only the ORIGINAL session stays passive: if, at startup, a message says THIS session was
+    relayed, tell the user and do not resume the task here without their approval, otherwise it
+    would be done twice.
   - The Remote Control server (`devbox-rc`) hosts the sessions the user starts from claude.ai/code
     or the Claude app on the environment named after this host: they run here and keep going
     without the user's computer.
@@ -57,6 +61,11 @@ On this machine:
   path>` (it lands in `/tmp/restore/<absolute path>`), and copy back only with the user's
   approval. `restic dump` only into a file, never into the chat. Never print
   `/etc/devbox-backup/restic-password`.
+- Before heavy or parallel work, check `free -h` and `uptime`, and prefer the offload host if one
+  is configured. This machine is shared by every session.
+- When a long task ends or fails, run `notif "<result>"` if `~/.config/devbox/ntfy-topic` exists.
+- A 403, a captcha or an anti-bot page from a datacenter IP: tell the user and offer the VNC
+  hand-over (`devbox-browser login`). Never try to evade bot checks.
 - sudo works without a password: ask the user before any system change (global packages,
   services, firewall, sshd, users).
 

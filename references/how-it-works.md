@@ -70,6 +70,11 @@ A small stdlib Python service (`host/bin/devbox-relay`, `devbox-relay.service`),
    session is relayed again only if its conversation moved on; failures are retried up to 3 times.
    Sessions named `relay · ...` are never relayed.
 
+**In practice** (four weeks on the reference devbox): about one relay a week, always for a question
+or a permission left unanswered, one of them a deliberate test. The first thing a relay copy does
+is check what the interrupted command already did, so nothing is sent twice. The copy continues the
+task without asking, but sending, publishing, spending and deleting still need the user's approval.
+
 ### The guard hook
 
 When the app comes back and restarts the original session, the `SessionStart` hook
@@ -95,6 +100,33 @@ any browser tab staying open.
   in through noVNC.
 - noVNC (websockify) listens on the Tailscale address only, port 6080; VNC itself on localhost 5901
   with a random 8-character password.
+- Check that the password is really enforced: `devbox-browser status` reports whether the running
+  VNC server has `VncAuth`. A changed unit file does not change a server that is already running.
+- Claude Code documents a `--chrome` option for Remote Control (not verified here). This project does
+  not use it: the shared Chrome is driven through the `chrome` MCP server, which every session shares.
+
+### Working notes
+
+- Open your own tab, never close other sessions' tabs, and leave your tab on the page that needs
+  the user when you ask for a hand-over.
+- Tabs do not survive a restart of `devbox-chrome` or an out-of-memory kill. After any browser
+  error, list the tabs again.
+- Rich editors drop blank lines on paste: insert paragraph by paragraph and compare before submit.
+- Many sites refuse datacenter IPs: see [daily-use.md](daily-use.md), section 6.
+- Without Tailscale, noVNC is reached with `ssh -N -L 6080:localhost:6080 devbox`.
+
+## Firewall backends
+
+| Host | Backend | Rules |
+|---|---|---|
+| Most providers | `ufw` | default deny incoming; allow OpenSSH until the lockdown; allow `tailscale0` and `41641/udp` |
+| Oracle Cloud Ubuntu images | `iptables`, loaded by `netfilter-persistent` from `/etc/iptables/rules.v4` | the image's rules allow established traffic, icmp, loopback and `tcp 22`, then `REJECT`. The bootstrap inserts `tailscale0` and `41641/udp` ACCEPT rules before the first INPUT `REJECT`; `30-root-lockdown.sh` removes the public `tcp 22` rule |
+
+The scripts pick the backend: if `/etc/iptables/rules.v4` exists, there is no ufw. Installing ufw
+on that image removes `iptables-persistent`. The `InstanceServices` OUTPUT chain protects the
+metadata address 169.254.0.0/16 and must not be edited. Oracle images also have a cloud-side
+security list: keep only `tcp 22` open there. Rescue on Oracle: the image has no password, so the
+serial console only helps if the dev user got a password before the lockdown.
 
 ## Limits
 
