@@ -100,7 +100,7 @@ By default the dev user gets `NOPASSWD:ALL` (`host/10-root-bootstrap.sh:143`: `N
 Mitigations present:
 - `SUDO_NOPASSWD=0` removes the sudoers file (`host/10-root-bootstrap.sh:148`: `rm -f "$SUDOERS_FILE"`) (set a password first; the script warns when none is set).
 - The server's `CLAUDE.md` header asks agents to ask the user before any system change
-  (`templates/host-header.md:53`: `ask the user before any system change`). That is an instruction, not a control.
+  (`templates/host-header.md:60`: `ask the user before any system change`). That is an instruction, not a control.
 
 Residual risk: any code running as the dev user is root: an injected agent, a stolen SSH key, a write
 through the SMB share into `authorized_keys`. With the default, the other mitigations in this
