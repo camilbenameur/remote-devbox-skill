@@ -54,6 +54,18 @@ On this machine:
     --bg --remote-control "<name>" --permission-mode auto "<prompt>"`, or a new session with
     `claude --bg --remote-control "<name>" ...`. `claude-task` is still available (tmux).
     Never with an API key.
+- Messages to another session (`SendMessage`): every session runs here, and sessions reach each
+  other through a local Unix socket. A `to` of the form `local_<id>` is delivered by the desktop
+  app on the user's computer instead, and fails ("PreToolUse hook did not respond") while that
+  computer sleeps. So, on this machine, despite the app's own advice to use the id:
+  - Address the session by its exact `ListAgents` name (`"Name [ref]"` when two rows share it).
+  - With only an id, a pid or a part of the title: `peer-sock <id|title>` prints
+    `uds:/run/user/<uid>/cc-socks/<pid>.sock`; use that as `to`. It is valid while that process
+    lives: after ENOENT or ECONNREFUSED, run `ListAgents` or `peer-sock` again.
+  - After a "hook did not respond" failure on a `local_` id, do not retry it: send once by name.
+  - Success means "in the receiver's inbox", not "read". A delivery notice saying "held" means the
+    receiver waits for its user's approval: do not resend, tell the user. "No agent named ... is
+    reachable": the session ended or was renamed; say so instead of guessing an id.
 - If `devbox-backup` is installed (nightly restic backup): `sudo devbox-backup status`. To get a
   file or folder back: find its path with `sudo devbox-backup restic ls latest <folder>` (for an
   older date, `restic snapshots` and a snapshot ID instead of `latest`), restore it next to the

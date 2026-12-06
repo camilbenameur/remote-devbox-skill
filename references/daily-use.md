@@ -15,6 +15,9 @@ Contents: 1 Basics, 2 Scheduled and unattended sessions, 3 Phone alerts, 4 Memor
   then `claude-task list | show | send | stop`; `tmux attach -t ct-<name>` (Ctrl+b d to leave).
 - Hand a session to the background on purpose:
   `claude --resume <id> --fork-session --bg --remote-control "<name>" --permission-mode auto "<prompt>"`.
+- Sessions that message each other (a lead and its workers): address them by `ListAgents` name, or
+  by the `uds:` address `peer-sock <title|id>` prints, never by a `local_` id, which only works while
+  the computer is awake ([how-it-works.md](how-it-works.md), "Messages between sessions").
 - Relay activity: `ssh devbox devbox-relay status`, log in `~/dev/_relay/log.md`.
 - Open a file a session wrote: the mapped drive of [file-share.md](file-share.md).
 - Backup: `sudo devbox-backup status`; restore one folder next to the live one with

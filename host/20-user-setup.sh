@@ -119,7 +119,7 @@ if claude mcp get playwright >/dev/null 2>&1; then
 fi
 claude mcp add playwright --scope user -- npx -y "@playwright/mcp@${PW_MCP_VERSION}" "${PW_ARGS[@]}"
 
-log "devbox tools (devbox-browser, claude-task, devbox-chrome, devbox-relay, notif)"
+log "devbox tools (devbox-browser, claude-task, devbox-chrome, devbox-relay, notif, peer-sock)"
 install -m 755 "$SETUP_DIR"/bin/* "$HOME/.local/bin/"
 
 log "Logged-in Chrome (your accounts) in a virtual screen, viewable through noVNC"
@@ -160,6 +160,12 @@ tmpj="$(mktemp)"
 jq --arg c "$HOME/.local/bin/devbox-relay guard" \
   '.hooks.SessionStart = (((.hooks.SessionStart // []) | map(select(([.hooks[]?.command] | join(" ")) | contains("devbox-relay") | not))) + [{hooks: [{type: "command", command: $c}]}])' \
   "$SETTINGS" > "$tmpj" && mv "$tmpj" "$SETTINGS"
+# Messages between sessions of this host: deliver them even when the two sessions run in different
+# permission modes (desktop sessions, auto-mode relays and --bg sessions). Otherwise the receiver
+# holds the message for an approval that a desktop or background session cannot show, and it
+# expires undelivered. A value already set (for example "hold") is kept.
+tmpj="$(mktemp)"
+jq '.crossSessionInbound //= "accept"' "$SETTINGS" > "$tmpj" && mv "$tmpj" "$SETTINGS"
 devbox-relay test >/dev/null || warn "devbox-relay: self-test failed (run: devbox-relay test)"
 systemctl --user enable --now devbox-relay.service
 # The Remote Control server asks for two confirmations the first time (enable Remote

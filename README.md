@@ -89,6 +89,7 @@ See [references/how-it-works.md](references/how-it-works.md) for the mechanics.
 | `devbox-relay` | After 10 minutes without your computer, it resumes a cut session in the background. In 4 weeks of daily use it resumed a session 3 times, each time for a question or permission left unanswered. |
 | `devbox-rc` | Remote Control server: sessions started from claude.ai/code or the phone app run on the server. |
 | `claude-task` and `notif` | Long sessions in tmux that agents can start and read. `notif` sends a push notification through ntfy. |
+| Messages between sessions | Sessions write to each other through local sockets, so a lead session and its workers keep talking while your computer sleeps (`peer-sock`, settings and rules set up for you). |
 | Optional | File share of the home folder over Tailscale ([file-share](references/file-share.md)); nightly encrypted backup ([backup](references/backup.md)). |
 
 On non-Oracle hosts the scripts use ufw. On Oracle's Ubuntu image they keep Oracle's own iptables
@@ -157,7 +158,7 @@ More in [references/how-it-works.md](references/how-it-works.md) and
 | `.claude-plugin/` | Plugin and marketplace manifests |
 | `client/windows/`, `client/unix/` | Setup from your computer; sync of CLAUDE.md, skills, memory |
 | `host/` | Scripts that run on the server: `10-root-bootstrap.sh`, `20-user-setup.sh`, `30-root-lockdown.sh`, `40-file-share.sh`, `50-backup.sh` |
-| `host/bin/`, `host/systemd/` | Helpers (`devbox-browser`, `devbox-relay`, `claude-task`, `notif`) and user services |
+| `host/bin/`, `host/systemd/` | Helpers (`devbox-browser`, `devbox-relay`, `claude-task`, `notif`, `peer-sock`) and user services |
 | `templates/` | What the server's `CLAUDE.md` says about the server |
 | `references/` | Order guides, providers, guided mode, daily use, troubleshooting, backup |
 | `docs/` | Threat model and architecture |

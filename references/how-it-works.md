@@ -90,6 +90,39 @@ folder and the host). Sessions started there run on the devbox from the first me
 devbox's `CLAUDE.md`, memory, MCP servers and the user's claude.ai connectors, and do not depend on
 any browser tab staying open.
 
+## Messages between sessions
+
+Observed with Claude Code 2.1.337 in December 2026. `SendMessage` picks its delivery path from the
+form of `to`:
+
+| `to` | Delivered by | Needs the computer |
+|---|---|---|
+| `local_<id>` (a desktop session id) | a PreToolUse hook served by the desktop app, on the computer | yes |
+| a `ListAgents` name, `Name [ref]`, or `uds:/run/user/<uid>/cc-socks/<pid>.sock` | the Unix socket of the receiving process, on the devbox | no |
+
+Every session process, desktop ones included, listens on its own socket and is listed in
+`~/.claude/sessions/<pid>.json` (fields `name`, `sessionId`, `hostSessionId` = the desktop
+`local_` id, `messagingSocketPath`). The desktop app's system prompt tells sessions to use the
+`local_` id, so by default they take the path that needs the computer. While the computer sleeps
+or is off the network the TCP link lingers until the next connection, and every send fails with
+"PreToolUse hook did not respond before its timeout (host client may be unreachable)". On the
+reference devbox, 46 sends failed that way on `local_` ids, each failure window ending at the
+minute the computer reconnected; sends by name made during the same windows went through.
+
+So the server's `CLAUDE.md` header tells sessions to address each other by name, and
+`host/bin/peer-sock` turns an id, a pid or a part of a title into the `uds:` address. On the socket
+path an idle receiver starts a turn on the message by itself (about 5 s in tests); a busy one gets
+it when its turn ends; a session whose process has ended is not resumed ("No agent named ... is
+reachable", or ENOENT on an old `uds:` path).
+
+**Permission modes.** By default a receiver whose permission mode class differs from the sender's
+(bypass, auto, default) holds the message for its user's approval, and the sender gets a delivery
+notice that says "held". A terminal session shows a Deliver / Deny prompt; a desktop or background
+session cannot show one, so the message expires undelivered (after 2 to 5 minutes in tests). Relays
+and `devbox-rc` sessions run in auto mode, desktop sessions often in another mode, so
+`20-user-setup.sh` sets `"crossSessionInbound": "accept"` in `~/.claude/settings.json` (a value
+already present is kept). The threat model covers what that costs.
+
 ## The shared Chrome
 
 - Profile `~/.config/devbox-chrome` (Chrome 136 and later only open a debugging port on a

@@ -14,7 +14,7 @@ not on the referenced line(s), so the references cannot silently go stale when a
 | Asset | Where it lives | What an attacker gets |
 | --- | --- | --- |
 | SSH private key | `~/.ssh/devbox_ed25519` on the user's computer, empty passphrase (`client/unix/setup-devbox.sh:110`: `-N ''`) | A shell as the dev user, which has passwordless sudo by default (root) |
-| Claude subscription session tokens | The CLI's login on the host (`~/.claude/.credentials.json`, whose presence the setup checks (`host/20-user-setup.sh:168`: `.credentials.json`)) and the desktop app's own session | Use of the account's subscription, and the ability to start sessions |
+| Claude subscription session tokens | The CLI's login on the host (`~/.claude/.credentials.json`, whose presence the setup checks (`host/20-user-setup.sh:174`: `.credentials.json`)) and the desktop app's own session | Use of the account's subscription, and the ability to start sessions |
 | Signed-in shared Chrome profile | `~/.config/devbox-chrome` on the host (`host/bin/devbox-chrome:16`: `$HOME/.config/devbox-chrome`) | Cookies and sessions of every account the user signed in to there; control of the browser through the debugging port while it is open |
 | Exported YouTube/Google cookies (optional) | `~/.config/devbox/youtube-cookies.txt`, mode 600 (`host/bin/yt-cookies:27`: `chmod 600 "$OUT"`) | Google and YouTube sessions |
 | VNC password | `~/.config/devbox/vnc-password`, mode 600 (`host/20-user-setup.sh:132`: `chmod 600 "$HOME/.config/devbox/vnc-password"`) | Sight of, and input into, the virtual screen where the signed-in Chrome runs |
@@ -66,6 +66,13 @@ Residual risk:
 - The Remote Control service and the relay start sessions with `--permission-mode auto`
   (`host/systemd/devbox-rc.service:12`: `--permission-mode auto`) (`host/bin/devbox-relay:434`: `"--permission-mode", "auto"`).
   A successful injection therefore runs with whatever that mode allows, as the dev user.
+- Sessions of the host deliver messages to each other without asking, even across permission modes
+  (`host/20-user-setup.sh:168`: `.crossSessionInbound //= "accept"`). An injected session can
+  therefore pass instructions to the others. They arrive marked as coming from another session, and
+  the model is told to treat them as a teammate's request, not as the user's approval; that is an
+  instruction to the model, not a control. Set `"crossSessionInbound": "hold"` in
+  `~/.claude/settings.json` to have each message approved, at the cost of desktop and background
+  sessions dropping messages they cannot ask about.
 
 Recommended: sign in only to accounts the agents need, use `playwright` for public pages, and do
 `devbox-browser login` / `normal` only when you are present. Prefer accounts with limited scopes.
@@ -115,7 +122,7 @@ By default the dev user gets `NOPASSWD:ALL` (`host/10-root-bootstrap.sh:173`: `N
 Mitigations present:
 - `SUDO_NOPASSWD=0` removes the sudoers file (`host/10-root-bootstrap.sh:178`: `rm -f "$SUDOERS_FILE"`) (set a password first; the script warns when none is set).
 - The server's `CLAUDE.md` header asks agents to ask the user before any system change
-  (`templates/host-header.md:69`: `ask the user before any system change`). That is an instruction, not a control.
+  (`templates/host-header.md:81`: `ask the user before any system change`). That is an instruction, not a control.
 
 Residual risk: any code running as the dev user is root: an injected agent, a stolen SSH key, a write
 through the SMB share into `authorized_keys`. With the default, the other mitigations in this
@@ -290,6 +297,7 @@ app; keep `devbox-relay` disabled if you do not want any automatic continuation.
 | Do not install the SMB share, or make it read only / `~/dev` only | Removes the write path to `authorized_keys` | `host/40-file-share.sh` |
 | Passphrase on the SSH key | Not possible with the desktop app's unattended connection | Trade-off, see above |
 | Keep `devbox-browser normal` for working sessions only | The debugging port is closed during logins | (`host/bin/devbox-browser:49`: `Chrome restarted in login mode`) |
+| `"crossSessionInbound": "hold"` in `~/.claude/settings.json` | Each message between sessions waits for approval; desktop and background sessions then drop them | (`host/20-user-setup.sh:168`: `.crossSessionInbound //= "accept"`) |
 | Never export `ANTHROPIC_API_KEY` on the host | Subscription billing, no key to steal | (`host/20-user-setup.sh:42`: `grep -qs 'ANTHROPIC_API_KEY'`) |
 
 ## Out of scope

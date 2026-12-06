@@ -225,3 +225,5 @@ Full list: [daily-use.md](references/daily-use.md). In short:
 - Alerts: `notif`. Housekeeping: archive idle sessions, stop finished tasks, check `free -h` first.
 - Heavy compute goes to a second machine or Codespaces, not the devbox.
 - Sites that block the server: VNC hand-over, never evade the check.
+- Sessions that message each other: by `ListAgents` name or `peer-sock` address, never a `local_` id
+  (that path needs the computer awake; [how-it-works.md](references/how-it-works.md)).

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local and CI checks: bash -n, shellcheck, py_compile, unit tests (relay, iptables helpers, and the
+# Local and CI checks: bash -n, shellcheck, py_compile, unit tests (relay, peer-sock, iptables helpers, and the
 # hardening claims and file:line references of docs/threat-model.md), plugin manifests.
 # Usage: bash scripts/check.sh
 set -euo pipefail
@@ -21,8 +21,9 @@ SHELL_FILES=(
   host/backup/devbox-gdrive-auth
   host/lib/*.sh
 )
-# Python: the relay daemon has no .py extension.
-PY_FILES=(host/bin/devbox-relay tests/test_relay.py tests/test_hardening_claims.py tests/test_iptables_rules.py)
+# Python: the relay daemon and peer-sock have no .py extension.
+PY_FILES=(host/bin/devbox-relay host/bin/peer-sock tests/test_relay.py tests/test_peer_sock.py tests/test_hardening_claims.py
+  tests/test_iptables_rules.py)
 
 # Severity gate: warning and error. Style/info notes are advisory and not enforced.
 SHELLCHECK_SEVERITY=warning

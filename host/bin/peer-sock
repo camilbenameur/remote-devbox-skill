@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""peer-sock: the local messaging address of a live Claude Code session on this host.
+
+Usage: peer-sock <title|part of a title|local_<id>|session uuid|pid> [--json]
+       peer-sock -a [--json]          (every live session)
+
+Prints one line per match: `uds:<socket path>`, the session's title and its desktop id
+(`local_...`), separated by tabs. Put the `uds:...` value in the `to` field of SendMessage.
+
+Why: a desktop session addressed by its `local_...` id is reached through the desktop app on the
+user's computer, so the send fails while that computer sleeps. Every session process runs here and
+listens on a Unix socket; this address does not leave the host.
+
+Source: Claude Code's registry of running sessions, `~/.claude/sessions/<pid>.json` (or
+`$CLAUDE_CONFIG_DIR/sessions`). An entry counts only if its process is alive (same start time, so
+a reused pid is skipped) and its socket exists. Read only.
+
+Exit code: 0 one match (or -a), 2 none, 3 several (add more of the title, or use the id).
+"""
+import glob
+import json
+import os
+import sys
+
+
+def config_dir():
+    return os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+
+
+def proc_start(pid):
+    """Start time of a process in clock ticks (field 22 of /proc/<pid>/stat), or None."""
+    try:
+        with open(f"/proc/{pid}/stat", encoding="utf-8") as f:
+            return f.read().rsplit(")", 1)[1].split()[19]
+    except (OSError, IndexError):
+        return None
+
+
+def live_sessions(sessions_dir=None):
+    rows = []
+    sessions_dir = sessions_dir or os.path.join(config_dir(), "sessions")
+    for path in glob.glob(os.path.join(sessions_dir, "*.json")):
+        try:
+            with open(path, encoding="utf-8") as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            continue
+        if not isinstance(d, dict):
+            continue
+        pid, sock = d.get("pid"), d.get("messagingSocketPath")
+        if not pid or not sock or not os.path.exists(sock):
+            continue
+        start = proc_start(pid)
+        if start is None or (d.get("procStart") and str(d["procStart"]) != start):
+            continue
+        rows.append({
+            "pid": pid,
+            "to": "uds:" + sock,
+            "name": d.get("name") or "",
+            "session_id": d.get("sessionId") or "",
+            "desktop_id": d.get("hostSessionId") or "",
+            "kind": d.get("kind") or "",
+            "cwd": d.get("cwd") or "",
+        })
+    rows.sort(key=lambda r: (r["name"].lower(), r["pid"]))
+    return rows
+
+
+def match(rows, query):
+    q = query.strip().lower()
+    exact = [r for r in rows if q in (r["name"].lower(), r["desktop_id"].lower(),
+                                      r["session_id"].lower(), str(r["pid"]))]
+    if exact:
+        return exact
+    found = []
+    for r in rows:
+        if len(q) >= 3 and q in r["name"].lower():
+            found.append(r)
+        elif len(q) >= 6 and (r["session_id"].lower().startswith(q)
+                              or r["desktop_id"].lower().startswith(q)):
+            found.append(r)
+    return found
+
+
+def main(argv):
+    as_json = "--json" in argv
+    list_all = "-a" in argv or "--all" in argv
+    words = [a for a in argv if not a.startswith("-")]
+    if not list_all and not words:
+        sys.stderr.write(__doc__)
+        return 2
+    rows = live_sessions()
+    if not list_all:
+        rows = match(rows, " ".join(words))
+    if as_json:
+        print(json.dumps(rows, ensure_ascii=False, indent=1))
+    else:
+        for r in rows:
+            print(f"{r['to']}\t{r['name']}\t{r['desktop_id']}")
+    if list_all or len(rows) == 1:
+        return 0
+    if not rows:
+        sys.stderr.write("peer-sock: no live session matches; ListAgents shows who is reachable\n")
+        return 2
+    sys.stderr.write("peer-sock: several sessions match; add more of the title or use an id\n")
+    return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
