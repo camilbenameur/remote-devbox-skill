@@ -5,6 +5,8 @@ After=network-online.target
 [Service]
 Type=forking
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# An API key in the manager environment would bill the API instead of the subscription.
+UnsetEnvironment=ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
 WorkingDirectory=%h/dev
 # tmux provides the terminal that "claude remote-control" requires; separate socket (-L rc).
 ExecStart=/usr/bin/tmux -L rc new-session -d -s rc -x 200 -y 50 -c %h/dev "claude remote-control --name devbox --remote-control-session-name-prefix devbox --permission-mode auto --spawn same-dir --capacity 6"

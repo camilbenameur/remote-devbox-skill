@@ -7,9 +7,15 @@
 # Then the user sets the share password themselves:  sudo smbpasswd -a <user>
 #
 # Security: SMB3 only, signing and encryption required, no guest access, no printers, no NetBIOS.
-# Only tailnet addresses (100.64.0.0/10) and localhost are accepted, and ufw (set up by
-# 10-root-bootstrap.sh / 30-root-lockdown.sh) already drops anything that does not come in on
-# tailscale0. Safe to run again.
+# Secrets are hidden from the share with Samba "veto files": .ssh .gnupg .config .local .claude
+# .claude.json .oci .aws .netrc .git-credentials .npmrc .docker .kube (matched by name at every
+# depth, so a project's own .config or .claude folder is hidden too), and "delete veto files = no"
+# keeps a folder that holds them from being deleted through the share. The rest of the home is
+# still shared and writable, shell start-up files included: the share password is worth as much as
+# the dev user's account.
+# Only tailnet addresses (100.64.0.0/10) and localhost are accepted, and the firewall (ufw, or
+# Oracle's iptables file; set up by 10-root-bootstrap.sh / 30-root-lockdown.sh) already drops
+# anything that does not come in on tailscale0. Safe to run again.
 set -euo pipefail
 
 log()  { printf '\n\033[1;34m==> %s\033[0m\n' "$*"; }
@@ -62,6 +68,9 @@ cat > "$CONF" <<'EOF'
    browseable = no
    read only = no
    valid users = %S
+   # Secret folders: invisible and unreachable through the share (matched by name, at any depth).
+   veto files = /.ssh/.gnupg/.config/.local/.claude/.claude.json/.oci/.aws/.netrc/.git-credentials/.npmrc/.docker/.kube/
+   delete veto files = no
 EOF
 testparm -s "$CONF" >/dev/null 2>&1 || die "testparm rejected $CONF (original in $CONF.orig)"
 
@@ -71,7 +80,13 @@ systemctl enable smbd >/dev/null
 systemctl restart smbd
 systemctl is-active smbd
 
-if command -v ufw >/dev/null 2>&1; then
+if [ "$(cat /etc/devbox/fw-backend 2>/dev/null || true)" = "iptables" ]; then
+  if iptables -S INPUT 2>/dev/null | grep -Eq '^-A INPUT -j (REJECT|DROP)'; then
+    echo "iptables: INPUT ends with REJECT/DROP, SMB is reachable only through the tailnet rule (tailscale0)."
+  else
+    printf '\033[1;33m[warning] the iptables INPUT chain is open: only "hosts allow" protects port 445.\033[0m\n' >&2
+  fi
+elif command -v ufw >/dev/null 2>&1; then
   ufw_out="$(ufw status 2>/dev/null || true)"
   case "$ufw_out" in
     *"Status: active"*) echo "ufw is active: SMB is reachable only where ufw allows it (tailscale0)." ;;

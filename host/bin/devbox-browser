@@ -25,6 +25,22 @@ EOF
   fi
 }
 
+# The screen's password is set by the unit's command line, and a unit change is not applied to a
+# server that is already running: look at the live Xtigervnc command line.
+vnc_password_line() {
+  local pid args=""
+  # pgrep, not "ps -u ... -C ...": ps ORs its selectors and would list every process of the user.
+  pid="$(pgrep -u "$(id -u)" -x Xtigervnc 2>/dev/null | head -n1 || true)"
+  [ -z "$pid" ] || args="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+  if [ -z "$args" ]; then
+    echo "VNC password: unknown (the screen server is not running)"
+  elif grep -q -- '-SecurityTypes[ =]VncAuth' <<<"$args" && grep -q -- '-PasswordFile' <<<"$args"; then
+    echo "VNC password: on"
+  else
+    echo "VNC password: OFF (the running server was started without one: systemctl --user restart devbox-vnc)"
+  fi
+}
+
 case "${1:-status}" in
   login)
     # stop is blocking: the old Chrome has released the profile before the new one starts.
@@ -57,6 +73,7 @@ case "${1:-status}" in
     else
       echo "Mode: login or stopped (port 9222 closed)"
     fi
+    vnc_password_line
     say_screen
     ;;
   password)

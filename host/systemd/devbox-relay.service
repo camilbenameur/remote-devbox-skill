@@ -3,6 +3,8 @@ Description=devbox-relay: resume cut-off Desktop sessions in the background when
 
 [Service]
 Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+# An API key in the manager environment would bill the API instead of the subscription.
+UnsetEnvironment=ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
 Environment=PYTHONUNBUFFERED=1
 ExecStart=%h/.local/bin/devbox-relay loop
 Restart=always

@@ -239,6 +239,97 @@ class ApiKeyGuard(unittest.TestCase):
             self.assertNotRegex(read(rel), r"(?m)^\s*(export\s+)?ANTHROPIC_API_KEY=", rel)
 
 
+class IptablesBackend(unittest.TestCase):
+    """Oracle-style hosts: the image's iptables file stays in charge and ufw is not installed."""
+
+    def setUp(self):
+        self.lib = read("host/lib/iptables-rules.sh")
+        self.boot = read("host/10-root-bootstrap.sh")
+        self.lock = read("host/30-root-lockdown.sh")
+
+    def test_backend_is_detected_and_overridable(self):
+        self.assertIn('case "${FW_BACKEND:-}" in', self.lib)
+        self.assertIn(":InstanceServices", self.lib)
+        self.assertIn('FW="$(detect_fw_backend)"', self.boot)
+        self.assertIn('FW="$(detect_fw_backend)"', self.lock)
+
+    def test_ufw_is_installed_only_in_ufw_mode(self):
+        self.assertNotRegex(self.boot, r"(?m)^\s+ufw fail2ban")
+        self.assertRegex(self.boot, r'if \[ "\$FW" = "ufw" \]; then\n\s+apt-get "\$\{APT_OPTS\[@\]\}" install --no-install-recommends ufw')
+        self.assertIn("iptables-persistent netfilter-persistent", self.boot)
+
+    def test_rules_are_tested_before_they_are_installed(self):
+        for name, text in (("bootstrap", self.boot), ("lockdown", self.lock)):
+            test = text.index("iptables-restore --test")
+            install = text.index('cat "$new_rules" > "$IPT_RULES_V4"')
+            self.assertLess(test, install, name)
+            # The running rules are changed one rule at a time, never reloaded from the file:
+            # a reload would drop the chains of fail2ban and tailscaled.
+            code = "\n".join(l for l in text.split("\n") if not l.lstrip().startswith("#"))
+            self.assertNotIn("netfilter-persistent reload", code, name)
+            self.assertNotRegex(code, r"iptables-restore +<", name)
+
+    def test_original_file_is_saved_once(self):
+        self.assertIn('[ -f "$IPT_RULES_V4.devbox-orig" ] || cp -a', self.boot)
+
+    def test_rpcbind_is_masked(self):
+        self.assertIn("for u in rpcbind.socket rpcbind.service", self.boot)
+        self.assertIn('systemctl mask "$u"', self.boot)
+        # only on an Oracle image
+        self.assertLess(self.boot.index("if oracle_image; then"), self.boot.index('systemctl mask "$u"'))
+
+    def test_lockdown_needs_the_tailnet_path_before_closing_ssh(self):
+        a = self.lock.index("No tailnet ACCEPT rule is active")
+        b = self.lock.index('drop_public_ssh "$new_rules"')
+        self.assertLess(a, b)
+        self.assertIn("has_public_ssh_rule \"$live\"", self.lock)
+        self.assertIn("not from Tailscale", self.lock)
+
+    def test_helpers_never_touch_instance_services_or_output(self):
+        # Every live command the helpers run is a check, insert or delete on INPUT; no flush, no
+        # policy change, no reload, and InstanceServices is only named by the detection.
+        code = "\n".join(l for l in self.lib.split("\n") if not l.lstrip().startswith("#"))
+        self.assertNotRegex(code, r"iptables +-[FXPZNAR]\b|iptables-restore|netfilter-persistent")
+        for flag, chain in re.findall(r"\biptables +-([A-Z]) +(\S+)", code):
+            self.assertIn(flag, "CIDS")
+            self.assertEqual(chain, "INPUT")
+        # Rules the helpers match or write: INPUT, plus FORWARD in the baseline file only.
+        self.assertTrue(set(re.findall(r"-A ([A-Za-z]+)", code)) <= {"INPUT", "FORWARD"})
+        self.assertNotIn("OUTPUT -", code)
+        self.assertEqual([l.strip() for l in code.split("\n") if "InstanceServices" in l],
+                         ["[ -f \"$IPT_RULES_V4\" ] && grep -q '^:InstanceServices' \"$IPT_RULES_V4\""])
+
+
+class DailyUseHardening(unittest.TestCase):
+    def test_remote_control_and_relay_unit_unset_api_credentials(self):
+        for rel in ("host/systemd/devbox-rc.service", "host/systemd/devbox-relay.service"):
+            self.assertRegex(read(rel), r"(?m)^UnsetEnvironment=ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN$", rel)
+
+    def test_share_hides_secret_dot_folders(self):
+        s = read("host/40-file-share.sh")
+        self.assertRegex(s, r"(?m)^\s*veto files = /\.ssh/\.gnupg/\.config/\.local/\.claude/\.claude\.json/\.oci/\.aws/\.netrc/\.git-credentials/\.npmrc/\.docker/\.kube/$")
+        self.assertRegex(s, r"(?m)^\s*delete veto files = no$")
+
+    def test_browser_status_checks_the_running_vnc_server(self):
+        b = read("host/bin/devbox-browser")
+        self.assertIn('pgrep -u "$(id -u)" -x Xtigervnc', b)
+        self.assertIn('ps -p "$pid" -o args=', b)
+        self.assertIn("VNC password: on", b)
+        self.assertIn("VNC password: OFF", b)
+        self.assertIn("vnc_password_line\n", b)
+
+    def test_notif_topic_is_a_private_file_and_never_in_the_command_line(self):
+        n = read("host/bin/notif")
+        self.assertIn("devbox/ntfy-topic", n)
+        self.assertIn("chmod 600", n)
+        self.assertIn("--max-time 15", n)
+
+    def test_claude_task_passes_the_instruction_through_a_file(self):
+        t = read("host/bin/claude-task")
+        self.assertIn('printf \'%s\' "$prompt" > "$pfile"', t)
+        self.assertIn('chmod 700 "$pdir"', t)
+
+
 class RelayGuards(unittest.TestCase):
     def setUp(self):
         self.r = read("host/bin/devbox-relay")

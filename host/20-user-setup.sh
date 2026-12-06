@@ -6,8 +6,9 @@
 #                     GATEHAUL_REPO=camilbenameur/gatehaul
 # The script can be re-run safely.
 #
-# arm64 hosts are best effort and NOT tested end to end: there is no Google Chrome for
-# Linux arm64, so Playwright's own Chromium is installed and used instead.
+# Google Chrome has had a Linux arm64 build since 2026 and 10-root-bootstrap.sh installs it on
+# arm64 too. Playwright's own Chromium is installed only when google-chrome-stable is missing.
+# arm64 as a full devbox is NOT tested end to end.
 set -euo pipefail
 
 INSTALL_GATEHAUL="${INSTALL_GATEHAUL:-0}"
@@ -92,11 +93,19 @@ gh auth status >/dev/null 2>&1 && gh auth setup-git
 
 log "Playwright MCP (headless Chrome, one isolated browser per Claude session)"
 PW_ARGS=(--headless --isolated)
-if [ "$ARCH" = "amd64" ]; then
+if command -v google-chrome-stable >/dev/null 2>&1; then
+  if [ "$ARCH" = "amd64" ]; then
+    PW_ARGS+=(--browser chrome)
+  else
+    # arm64: point at the installed Chrome explicitly (not tested end to end).
+    PW_ARGS+=(--executable-path "$(command -v google-chrome-stable)")
+  fi
+elif [ "$ARCH" = "amd64" ]; then
+  warn "google-chrome-stable is missing: re-run 10-root-bootstrap.sh. Using Playwright's default Chrome lookup."
   PW_ARGS+=(--browser chrome)
 else
-  # arm64 (best effort, not tested end to end): Chromium from the playwright version
-  # bundled with the pinned MCP.
+  # arm64 without Google Chrome (the .deb could not be installed): Chromium from the playwright
+  # version bundled with the pinned MCP.
   PW_VERSION="$(npm view "@playwright/mcp@${PW_MCP_VERSION}" dependencies.playwright)"
   [ -n "$PW_VERSION" ] || die "Could not find the playwright version for @playwright/mcp@${PW_MCP_VERSION}"
   npx -y "playwright@${PW_VERSION}" install chromium
@@ -110,7 +119,7 @@ if claude mcp get playwright >/dev/null 2>&1; then
 fi
 claude mcp add playwright --scope user -- npx -y "@playwright/mcp@${PW_MCP_VERSION}" "${PW_ARGS[@]}"
 
-log "devbox tools (devbox-browser, claude-task, devbox-chrome, devbox-relay)"
+log "devbox tools (devbox-browser, claude-task, devbox-chrome, devbox-relay, notif)"
 install -m 755 "$SETUP_DIR"/bin/* "$HOME/.local/bin/"
 
 log "Logged-in Chrome (your accounts) in a virtual screen, viewable through noVNC"

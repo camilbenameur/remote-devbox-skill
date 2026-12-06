@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Local and CI checks: bash -n, shellcheck, py_compile, unit tests (relay, and the hardening claims and
-# file:line references of docs/threat-model.md).
+# Local and CI checks: bash -n, shellcheck, py_compile, unit tests (relay, iptables helpers, and the
+# hardening claims and file:line references of docs/threat-model.md), plugin manifests.
 # Usage: bash scripts/check.sh
 set -euo pipefail
 
@@ -16,9 +16,13 @@ SHELL_FILES=(
   host/bin/devbox-chrome
   host/bin/devbox-novnc
   host/bin/yt-cookies
+  host/bin/notif
+  host/backup/devbox-backup
+  host/backup/devbox-gdrive-auth
+  host/lib/*.sh
 )
 # Python: the relay daemon has no .py extension.
-PY_FILES=(host/bin/devbox-relay tests/test_relay.py tests/test_hardening_claims.py)
+PY_FILES=(host/bin/devbox-relay tests/test_relay.py tests/test_hardening_claims.py tests/test_iptables_rules.py)
 
 # Severity gate: warning and error. Style/info notes are advisory and not enforced.
 SHELLCHECK_SEVERITY=warning
@@ -55,6 +59,27 @@ done
 
 step "unittest"
 python3 -B -m unittest discover -s tests
+
+step "plugin manifests (skipped when absent)"
+plugin=.claude-plugin/plugin.json
+market=.claude-plugin/marketplace.json
+for f in "$plugin" "$market"; do
+  if [ -f "$f" ]; then
+    python3 -m json.tool "$f" >/dev/null
+    echo "ok  $f"
+  fi
+done
+if [ -f "$plugin" ] && [ -f "$market" ]; then
+  python3 -B -I - "$plugin" "$market" <<'PY'
+import json, sys
+plugin = json.load(open(sys.argv[1]))
+market = json.load(open(sys.argv[2]))
+names = [p.get("name") for p in market.get("plugins", [])]
+if not names or names[0] != plugin.get("name"):
+    sys.exit(f"marketplace plugins[0].name {names[:1]} does not match plugin.json name {plugin.get('name')!r}")
+print("ok  marketplace plugin name matches plugin.json")
+PY
+fi
 
 step "relay self-test"
 python3 -B host/bin/devbox-relay test >/dev/null

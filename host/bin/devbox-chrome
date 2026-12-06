@@ -8,8 +8,8 @@
 #
 # Browser binary: $DEVBOX_CHROME_BIN if set, else google-chrome-stable, else the newest
 # Playwright Chromium (~/.cache/ms-playwright/chromium-*/chrome-linux*/chrome). The last
-# one is what arm64 hosts use (Google Chrome has no Linux arm64 build; arm64 is best
-# effort, not tested end to end).
+# one is only the fallback when Google Chrome is not installed: Google Chrome has had a Linux
+# arm64 build since 2026. arm64 as a full devbox is not tested end to end.
 set -euo pipefail
 
 MODE="${1:---cdp}"

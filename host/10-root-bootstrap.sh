@@ -11,11 +11,17 @@
 #
 # Optional variables: SWAP_GB=8  SUDO_NOPASSWD=1|0  NODE_MAJOR=24  PW_MCP_VERSION=0.0.84
 #                     TIMEZONE=<tz name, for example Europe/Paris>  (left unchanged if unset)
+#                     FW_BACKEND=ufw|iptables  (default: detected, see below)
 # The script can be re-run: every step checks what already exists.
 #
-# Architectures: amd64 is the tested path. arm64 (for example Oracle Cloud Always Free
-# Ampere A1) is best effort and NOT tested end to end: Google Chrome has no Linux arm64
-# build, so Playwright's Chromium is used instead.
+# Firewall backend: ufw on most hosts. Oracle Cloud Ubuntu images ship their own iptables file
+# (/etc/iptables/rules.v4, loaded by netfilter-persistent) and installing ufw removes
+# iptables-persistent, which leaves the host without a firewall after a reboot. On such hosts the
+# backend is "iptables": no ufw, the tailnet rules are added to rules.v4 (host/lib/iptables-rules.sh).
+#
+# Architectures: amd64 is the tested path. Google Chrome has had a Linux arm64 build since 2026
+# and is installed on arm64 too (Playwright's Chromium is the fallback). arm64 (for example
+# Oracle Cloud Always Free Ampere A1) as a full devbox is NOT tested end to end.
 set -euo pipefail
 
 SWAP_GB="${SWAP_GB:-8}"
@@ -31,6 +37,10 @@ warn() { printf '\033[1;33m[warning] %s\033[0m\n' "$*" >&2; }
 die()  { printf '\033[1;31m[error] %s\033[0m\n' "$*" >&2; exit 1; }
 
 [ "$(id -u)" -eq 0 ] || die "Run as root: sudo bash $0 $*"
+
+HOST_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/iptables-rules.sh
+. "$HOST_DIR/lib/iptables-rules.sh"
 
 valid_user() { [[ "$1" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; }
 
@@ -99,6 +109,18 @@ if [ "${ID:-}" != "ubuntu" ] || [ "${VERSION_ID:-}" != "24.04" ]; then
 fi
 ARCH="$(dpkg --print-architecture)"   # amd64 or arm64
 case "$ARCH" in amd64|arm64) ;; *) die "Unsupported architecture: $ARCH" ;; esac
+
+# Firewall backend, decided before any package is installed (installing ufw changes the answer).
+FW="$(detect_fw_backend)" || die "Invalid FW_BACKEND (use ufw or iptables)."
+if [ -z "${FW_BACKEND:-}" ]; then
+  if [ "$FW" = "iptables" ] && _pkg_installed ufw; then
+    die "This host has Oracle's iptables rules file and ufw is installed. Pick one: keep ufw (FW_BACKEND=ufw), or remove it (sudo apt remove ufw) and run this again."
+  fi
+  if [ "$FW" = "ufw" ] && ! _pkg_installed ufw && _pkg_installed iptables-persistent; then
+    die "This host already loads its own iptables rules (iptables-persistent), and installing ufw would remove that package. Choose: FW_BACKEND=iptables (keep your rules file; the INPUT chain must end with a REJECT or DROP rule) or FW_BACKEND=ufw (ufw replaces it), then run this again."
+  fi
+fi
+echo "Firewall backend: $FW"
 export DEBIAN_FRONTEND=noninteractive
 # DPkg::Lock::Timeout: wait for the dpkg lock instead of failing (first boot).
 APT_OPTS=(-y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
@@ -127,10 +149,18 @@ apt-get "${APT_OPTS[@]}" install --no-install-recommends \
   ca-certificates curl wget gnupg sudo openssh-server openssh-sftp-server iproute2 \
   git git-lfs tmux jq ripgrep fd-find unzip zip htop ncdu tree \
   build-essential python3 python3-venv python3-pip pipx \
-  ufw fail2ban python3-systemd unattended-upgrades \
+  fail2ban python3-systemd unattended-upgrades \
   bubblewrap socat zram-tools \
   fonts-liberation fonts-noto-color-emoji \
   tigervnc-standalone-server tigervnc-tools novnc python3-websockify openbox tint2 xdg-utils
+if [ "$FW" = "ufw" ]; then
+  apt-get "${APT_OPTS[@]}" install --no-install-recommends ufw
+else
+  # Keep the image's rules.v4: do not let the package save the current rules over it.
+  echo 'iptables-persistent iptables-persistent/autosave_v4 boolean false' | debconf-set-selections
+  echo 'iptables-persistent iptables-persistent/autosave_v6 boolean false' | debconf-set-selections
+  apt-get "${APT_OPTS[@]}" install --no-install-recommends iptables iptables-persistent netfilter-persistent
+fi
 
 # ---------------------------------------------------------------- user
 log "User $DEV_USER"
@@ -257,20 +287,32 @@ if ! command -v gh >/dev/null 2>&1; then
 fi
 
 log "Browser for Playwright MCP"
-if [ "$ARCH" = "amd64" ]; then
-  if ! command -v google-chrome-stable >/dev/null 2>&1; then
-    wget -qO /tmp/google-chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-    apt-get "${APT_OPTS[@]}" install /tmp/google-chrome.deb   # also adds the Google repository for updates
-    rm -f /tmp/google-chrome.deb
+# Google Chrome has a Linux arm64 build since 2026 (not tested end to end on a full arm64
+# devbox). The .deb also adds the Google repository for updates. On arm64, if the download or the
+# install fails, fall back to the system libraries of Playwright's Chromium (20-user-setup.sh
+# installs the Chromium itself).
+BROWSER=""
+if ! command -v google-chrome-stable >/dev/null 2>&1; then
+  chrome_deb="$(mktemp --suffix=.deb)"
+  if wget -qO "$chrome_deb" "https://dl.google.com/linux/direct/google-chrome-stable_current_${ARCH}.deb" \
+     && dpkg-deb --info "$chrome_deb" >/dev/null 2>&1 \
+     && apt-get "${APT_OPTS[@]}" install "$chrome_deb"; then
+    :
+  else
+    dpkg --configure -a >/dev/null 2>&1 || true   # in case apt stopped half-way
+    rm -f "$chrome_deb"
+    [ "$ARCH" = "arm64" ] || die "Google Chrome could not be installed (download, package check or apt failed)."
+    warn "Google Chrome for arm64 could not be installed: falling back to Playwright's Chromium."
   fi
+  rm -f "$chrome_deb"
+fi
+if command -v google-chrome-stable >/dev/null 2>&1; then
+  BROWSER="Google Chrome ($(google-chrome-stable --version 2>/dev/null || echo unknown version))"
 else
-  # arm64 (best effort, not tested end to end): Google Chrome does not exist for Linux
-  # arm64, so skip the .deb and install the system libraries that Playwright's Chromium
-  # needs. 20-user-setup.sh installs the Chromium itself, in the playwright version
-  # bundled with the pinned MCP.
   PW_VERSION="$(npm view "@playwright/mcp@${PW_MCP_VERSION}" dependencies.playwright)"
   [ -n "$PW_VERSION" ] || die "Could not find the playwright version for @playwright/mcp@${PW_MCP_VERSION}"
   npx -y "playwright@${PW_VERSION}" install-deps chromium
+  BROWSER="Playwright Chromium (installed by 20-user-setup.sh)"
 fi
 
 log "Tailscale (installed, not connected yet)"
@@ -281,14 +323,61 @@ if ! command -v tailscale >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------- security
-log "Firewall (public SSH open for now, closed later by 30-root-lockdown.sh)"
-ufw default deny incoming >/dev/null
-ufw default allow outgoing >/dev/null
-if ! grep -q 'tailscale0' <<<"$(ufw status)"; then
-  ufw allow OpenSSH >/dev/null       # not locked down yet: public SSH allowed
+if [ "$FW" = "ufw" ]; then
+  log "Firewall (ufw; public SSH open for now, closed later by 30-root-lockdown.sh)"
+  ufw default deny incoming >/dev/null
+  ufw default allow outgoing >/dev/null
+  if ! grep -q 'tailscale0' <<<"$(ufw status)"; then
+    ufw allow OpenSSH >/dev/null       # not locked down yet: public SSH allowed
+  fi
+  ufw allow 41641/udp comment 'tailscale direct' >/dev/null
+  ufw --force enable >/dev/null
+else
+  log "Firewall (iptables rules file; public SSH open for now, closed later by 30-root-lockdown.sh)"
+  # The image's own file stays in charge (netfilter-persistent loads it at boot). Only the INPUT
+  # chain of its filter table is edited; OUTPUT and Oracle's InstanceServices chain are not.
+  # The running rules are changed one rule at a time, never reloaded from the file: a reload would
+  # drop the chains that fail2ban and tailscaled add at run time.
+  if [ ! -f "$IPT_RULES_V4" ]; then
+    [ "$(iptables -S INPUT | wc -l)" -le 1 ] \
+      || die "No $IPT_RULES_V4, but the running INPUT chain has rules. Save them first (sudo netfilter-persistent save), check that INPUT ends with REJECT or DROP, then run this again."
+    warn "No $IPT_RULES_V4: writing a baseline (established, icmp, lo, ssh, reject) and loading it."
+    install -d -m 755 "$(dirname "$IPT_RULES_V4")"
+    minimal_rules_v4 "$IPT_RULES_V4"
+    iptables-restore --noflush < "$IPT_RULES_V4"   # INPUT is empty; other chains are kept
+  fi
+  [ -f "$IPT_RULES_V4.devbox-orig" ] || cp -a "$IPT_RULES_V4" "$IPT_RULES_V4.devbox-orig"
+  new_rules="$(mktemp)"
+  trap 'rm -f "$new_rules"' EXIT
+  cat "$IPT_RULES_V4" > "$new_rules"
+  add_tailnet_rules "$new_rules" \
+    || die "$IPT_RULES_V4 was left unchanged: its INPUT chain must end with a REJECT or DROP rule (otherwise the host has no firewall)."
+  has_tailnet_rule "$new_rules" && has_direct_rule "$new_rules" && input_closed "$new_rules" \
+    || die "Internal error: the new rules miss the tailnet rules or a closed INPUT chain. $IPT_RULES_V4 left unchanged."
+  iptables-restore --test < "$new_rules" || die "iptables-restore rejected the new rules: $IPT_RULES_V4 left unchanged."
+  cat "$new_rules" > "$IPT_RULES_V4"
+  systemctl enable netfilter-persistent >/dev/null 2>&1 || true
+  live_add_tailnet_rules
+  input_closed <(iptables -S INPUT) \
+    || die "The running INPUT chain is open (no final REJECT/DROP): the host has no firewall right now. Check 'sudo iptables -S INPUT'."
+  has_tailnet_rule <(iptables -S INPUT) || die "The tailnet rule is not active: check 'sudo iptables -S INPUT'."
+  # Oracle images enable rpcbind (port 111, closed by the final REJECT anyway): stop and mask it
+  # there, so no other package starts it again.
+  if oracle_image; then
+    for u in rpcbind.socket rpcbind.service; do
+      if systemctl cat "$u" >/dev/null 2>&1; then
+        systemctl disable --now "$u" >/dev/null 2>&1 || true
+        systemctl mask "$u" >/dev/null 2>&1 || true
+      fi
+    done
+  fi
+  if ip6tables -S INPUT 2>/dev/null | grep -q '^-P INPUT ACCEPT' && ! input_closed <(ip6tables -S INPUT); then
+    warn "IPv6: the INPUT chain is open. Oracle networks have no IPv6 by default; if you enable it, add rules to /etc/iptables/rules.v6 first."
+  fi
+  echo "iptables: tailnet rules active (original saved as $IPT_RULES_V4.devbox-orig)."
 fi
-ufw allow 41641/udp comment 'tailscale direct' >/dev/null
-ufw --force enable >/dev/null
+install -d -m 755 "$(dirname "$DEVBOX_FW_FILE")"
+echo "$FW" > "$DEVBOX_FW_FILE"
 
 log "fail2ban on sshd"
 cat > /etc/fail2ban/jail.d/90-devbox.local <<'EOF'
@@ -320,7 +409,9 @@ if [ -f "$LOCK_MARK" ]; then
 else
   echo "SSH     : keys only, $DEV_USER + $INITIAL_USER (until --lock-ssh), MaxSessions 20, SFTP enabled"
 fi
-if [ "$ARCH" = amd64 ]; then echo "Browser : $(google-chrome-stable --version 2>/dev/null)"; else echo "Browser : Playwright Chromium (arm64, not tested end to end)"; fi
+echo "Firewall: $FW"
+echo "Browser : $BROWSER"
+[ "$ARCH" != arm64 ] || echo "Arch    : arm64 (a full devbox on arm64 is not tested end to end)"
 echo "Node    : $(node -v)   gh : $(gh --version | head -n1)"
 if [ -f /var/run/reboot-required ]; then
   echo "A reboot is recommended (kernel updated): sudo reboot"

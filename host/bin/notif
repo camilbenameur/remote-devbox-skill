@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# notif: sends a push notification to your phone with ntfy (https://ntfy.sh), from a long task.
+# Usage: notif [-t title] [-p 1-5] [-c click-url] message
+#        echo "message" | notif [-t title]
+#   -t  title        -p  priority (1 min, 3 default, 5 urgent)        -c  URL opened on tap
+#
+# The topic is a secret name that only you know: anyone who knows it can read and send. Create it
+# once, with mode 600 (use a long random string):
+#   mkdir -p ~/.config/devbox && chmod 700 ~/.config/devbox
+#   ( umask 077; head -c 24 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' > ~/.config/devbox/ntfy-topic )
+# then subscribe to the same topic in the ntfy app on your phone.
+# Server: $NTFY_SERVER (default https://ntfy.sh). Topic file: ${XDG_CONFIG_HOME:-~/.config}/devbox/ntfy-topic
+set -euo pipefail
+
+die() { printf 'notif: %s\n' "$*" >&2; exit 1; }
+
+title="" prio="" click=""
+while getopts ':t:p:c:h' opt; do
+  case "$opt" in
+    t) title="$OPTARG" ;;
+    p) prio="$OPTARG" ;;
+    c) click="$OPTARG" ;;
+    h) sed -n '2,6p' "$0"; exit 0 ;;
+    *) die "usage: notif [-t title] [-p 1-5] [-c click-url] message" ;;
+  esac
+done
+shift $((OPTIND - 1))
+
+if [ "$#" -gt 0 ]; then
+  msg="$*"
+elif [ ! -t 0 ]; then
+  msg="$(cat)"
+else
+  die "no message. usage: notif [-t title] [-p 1-5] [-c click-url] message"
+fi
+[ -n "$msg" ] || die "empty message"
+case "$prio" in ""|1|2|3|4|5) ;; *) die "priority must be 1 to 5" ;; esac
+
+topic_file="${XDG_CONFIG_HOME:-$HOME/.config}/devbox/ntfy-topic"
+[ -s "$topic_file" ] || die "no topic file at $topic_file. Create it with mode 600 (see the header of $0): one line, a long random topic name."
+topic="$(head -n1 "$topic_file" | tr -d '[:space:]')"
+[[ "$topic" =~ ^[A-Za-z0-9_-]{1,64}$ ]] || die "the topic in $topic_file must be 1 to 64 characters: letters, digits, _ and -"
+mode="$(stat -c '%a' "$topic_file" 2>/dev/null || echo 600)"
+[ "$mode" = 600 ] || [ "$mode" = 400 ] || printf 'notif: warning: %s has mode %s, expected 600 (chmod 600 %s)\n' "$topic_file" "$mode" "$topic_file" >&2
+
+server="${NTFY_SERVER:-https://ntfy.sh}"
+args=(-fsS --max-time 15 -d "$msg")
+[ -z "$title" ] || args+=(-H "Title: $title")
+[ -z "$prio" ]  || args+=(-H "Priority: $prio")
+[ -z "$click" ] || args+=(-H "Click: $click")
+curl "${args[@]}" "${server%/}/$topic" >/dev/null || die "could not reach $server"
