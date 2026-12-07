@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 760" width="1200" height="760" role="img" aria-labelledby="t d">
   <title id="t">remote-devbox architecture</title>
-  <desc id="d">The Claude desktop app on your computer is only the interface. Over SSH on a private Tailscale network, Claude Code sessions run on a Linux devbox with a shared signed-in Chrome, a blank Chrome per session, a virtual screen, a relay that resumes cut sessions, a Remote Control server for claude.ai and the phone app, long tasks in tmux and a nightly encrypted backup.</desc>
+  <desc id="d">The Claude desktop app on your computer is only the interface. Over SSH on a private Tailscale network, Claude Code sessions run on a Linux devbox with a shared Chrome, a blank Chrome per session, a virtual screen, a relay that resumes cut sessions, a Remote Control server for claude.ai and the phone app, long tasks in tmux and a nightly encrypted backup.</desc>
   <defs>
     <style>
       .bg{fill:#0b0f1a}
@@ -40,11 +40,11 @@
   <text class="s" x="64" y="256">nothing heavy runs here.</text>
   <text class="ms" x="64" y="296">Tailscale · ssh devbox</text>
 
-  <text class="k" x="40" y="368">YOU, ONCE</text>
+  <text class="k" x="40" y="368">YOU</text>
   <rect class="panel" x="40" y="382" width="290" height="98" rx="14"/>
   <text class="h" x="64" y="414">Any browser on your tailnet</text>
   <text class="ms" x="64" y="436">http://devbox:6080</text>
-  <text class="s" x="64" y="462">Sign in to your sites; agents reuse them.</text>
+  <text class="s" x="64" y="462">Watch the shared Chrome live.</text>
 
   <text class="k" x="40" y="506">ANYWHERE</text>
   <rect class="panel" x="40" y="520" width="290" height="104" rx="14"/>
@@ -71,15 +71,15 @@
   <!-- browsers -->
   <rect class="card" x="436" y="250" width="340" height="128" rx="12"/>
   <text class="m" x="458" y="278">MCP chrome</text>
-  <text class="h" x="458" y="304">Shared Chrome, signed in</text>
-  <text class="s" x="458" y="328">Your accounts, one browser for all</text>
+  <text class="h" x="458" y="304">Shared Chrome</text>
+  <text class="s" x="458" y="328">One browser for all agent</text>
   <text class="s" x="458" y="348">sessions. Each opens its own tab.</text>
   <text class="ms" x="458" y="368">CDP 127.0.0.1:9222</text>
 
   <rect class="card" x="794" y="250" width="340" height="128" rx="12"/>
   <text class="m" x="816" y="278">MCP playwright</text>
   <text class="h" x="816" y="304">Blank Chrome per session</text>
-  <text class="s" x="816" y="328">Isolated, no accounts: tests,</text>
+  <text class="s" x="816" y="328">Isolated, clean profile: tests,</text>
   <text class="s" x="816" y="348">public pages, screenshots.</text>
   <text class="ms" x="816" y="368">headless</text>
 

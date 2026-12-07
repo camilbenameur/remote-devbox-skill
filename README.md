@@ -61,7 +61,7 @@ The default is guided mode ([details](references/guided-mode.md)):
   with your public SSH key.
 - You sign up, pay and click Create.
 - Claude bootstraps, hardens and connects the server.
-- Claude signs you in to the shared Chrome through a screen in your browser.
+- Claude sets up the shared Chrome and the virtual screen to watch it from your browser.
 - A final check confirms that every part works.
 
 Claude never types your passwords or card details, never solves a captcha and never clicks the
@@ -84,7 +84,7 @@ See [references/how-it-works.md](references/how-it-works.md) for the mechanics.
 | Part | What it does |
 |---|---|
 | Sessions over SSH | The desktop Code tab, unchanged. Projects in `~/dev`, worktrees in `~/worktrees`. |
-| Chrome | One shared Chrome signed in to your accounts, plus a blank Chrome per session for tests. |
+| Chrome | One shared Chrome that agents drive over MCP, plus a blank Chrome per session for tests. |
 | Virtual screen | Watch or use the shared Chrome from any browser on your tailnet. |
 | `devbox-relay` | When a session on the server is stuck on a question or permission and the desktop app has been gone for 10 minutes, it resumes that session on the server, in the background. Nothing moves from your computer. In 4 weeks of daily use it resumed a session 3 times, each time for a question or permission left unanswered. |
 | `devbox-rc` | Remote Control server: sessions started from claude.ai/code or the phone app run on the server. |
