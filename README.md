@@ -86,7 +86,7 @@ See [references/how-it-works.md](references/how-it-works.md) for the mechanics.
 | Sessions over SSH | The desktop Code tab, unchanged. Projects in `~/dev`, worktrees in `~/worktrees`. |
 | Chrome | One shared Chrome signed in to your accounts, plus a blank Chrome per session for tests. |
 | Virtual screen | Watch or use the shared Chrome from any browser on your tailnet. |
-| `devbox-relay` | After 10 minutes without your computer, it resumes a cut session in the background. In 4 weeks of daily use it resumed a session 3 times, each time for a question or permission left unanswered. |
+| `devbox-relay` | When a session on the server is stuck on a question or permission and the desktop app has been gone for 10 minutes, it resumes that session on the server, in the background. Nothing moves from your computer. In 4 weeks of daily use it resumed a session 3 times, each time for a question or permission left unanswered. |
 | `devbox-rc` | Remote Control server: sessions started from claude.ai/code or the phone app run on the server. |
 | `claude-task` and `notif` | Long sessions in tmux that agents can start and read. `notif` sends a push notification through ntfy. |
 | Messages between sessions | Sessions write to each other through local sockets, so a lead session and its workers keep talking while your computer sleeps (`peer-sock`, settings and rules set up for you). |
