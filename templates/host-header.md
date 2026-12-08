@@ -43,7 +43,7 @@ On this machine:
     `~/dev/_relay/log.md`.
   - A session named "relay · <name>" IS the continuation of a cut session: first check what the
     interrupted command already did (files, sent messages, git state), then continue without
-    asking. Sending, publishing, spending or deleting still need the user's approval.
+    asking. For a send, publish, spend or delete: write your question and stop. Nothing else checks this.
   - Only the ORIGINAL session stays passive: if, at startup, a message says THIS session was
     relayed, tell the user and do not resume the task here without their approval, otherwise it
     would be done twice.

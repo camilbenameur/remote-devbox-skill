@@ -13,6 +13,8 @@
     needs one.
   - With -Memory, the auto-memory folder of the local project whose path is
     -LocalDevDir is merged into the server's ~/dev memory (nothing is deleted).
+    A file that is newer on the server than on this computer is kept, and listed
+    at the end so you can merge it by hand. -MemoryOverwrite copies every file.
   Plugins are copied by the desktop app itself. Other auto-memory
   (~/.claude/projects) is not copied.
 
@@ -32,6 +34,9 @@
   character other than A-Z a-z 0-9 replaced by '-'. Server path:
   ~/.claude/projects/-home-<devuser>-dev/memory/
 
+.PARAMETER MemoryOverwrite
+  With -Memory (implied): also replace memory files that are newer on the server.
+
 .PARAMETER ShareRoot
   Where this computer mounts the server's home folder (host/40-file-share.sh), so that
   sessions on the server also give the path of a file on this side. 'auto' (default) uses the
@@ -46,10 +51,12 @@ param(
   [switch]$SkipSkills,
   [string]$LocalDevDir = $(if (Test-Path (Join-Path $env:USERPROFILE 'Documents\dev')) { Join-Path $env:USERPROFILE 'Documents\dev' } else { $env:USERPROFILE }),
   [switch]$Memory,
+  [switch]$MemoryOverwrite,
   [string]$ShareRoot = 'auto'
 )
 
 $ErrorActionPreference = 'Stop'
+if ($MemoryOverwrite) { $Memory = [switch]$true }
 $here      = Split-Path -Parent $MyInvocation.MyCommand.Path
 $repoDir   = Split-Path -Parent (Split-Path -Parent $here)
 $sshDir    = Join-Path $env:WINDIR 'System32\OpenSSH'
@@ -128,11 +135,23 @@ try {
       Run $tar @('-czf', $mArchive, '-C', $memDir, '.') 'memory archive'
       Run $ssh @($Alias, "mkdir -p ~/$remoteDir") 'creating the memory folder'
       Run $scp @($mArchive, "${Alias}:.claude/memory-sync.tgz") 'copying memory'
-      Run $ssh @($Alias, "tar -xzf ~/.claude/memory-sync.tgz -C ~/$remoteDir && rm -f ~/.claude/memory-sync.tgz") 'extracting memory'
+      # Unpack in a staging folder, then copy each file unless the server copy is newer.
+      # tar keeps the local modification times, so -nt compares the two edits.
+      $o = if ($MemoryOverwrite) { 1 } else { 0 }
+      $merge = 'cd ~ && st=$(mktemp -d) && tar -xzf .claude/memory-sync.tgz -C "$st" && rm -f .claude/memory-sync.tgz && (cd "$st" && find . -type f | while IFS= read -r f; do d="$HOME/$R/$f"; if [ "$O" != 1 ] && [ -e "$d" ] && [ "$d" -nt "$f" ]; then echo "kept-newer: ${f#./}"; else mkdir -p "$(dirname "$d")" && cp -p "$f" "$d" || exit 1; fi; done); rc=$?; rm -rf "$st"; exit $rc'
+      # Windows PowerShell 5.1 drops double quotes in native arguments, so send the script as base64.
+      $b64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($merge))
+      $mergeOut = @(& $ssh $Alias "echo $b64 | base64 -d | R='$remoteDir' O=$o bash")
+      if ($LASTEXITCODE -ne 0) { Fail "extracting memory (code $LASTEXITCODE)" }
+      $kept = @($mergeOut | Where-Object { $_ -like 'kept-newer: *' } | ForEach-Object { $_.Substring(12) })
       $files = @(Get-ChildItem -Path $memDir -Recurse -File)
       Write-Host "Memory merged: $($files.Count) file(s) from $memDir"
       Write-Host "  -> ~/$remoteDir on the server"
       foreach ($f in $files) { Write-Host ('  ' + $f.FullName.Substring($memDir.Length + 1)) }
+      if ($kept.Count -gt 0) {
+        Write-Host 'Kept on the server, because they are newer there (merge by hand, or re-run with -MemoryOverwrite):'
+        foreach ($k in $kept) { Write-Host "  $k" }
+      }
     }
   }
 } finally {

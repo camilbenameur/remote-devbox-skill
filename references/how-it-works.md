@@ -59,8 +59,9 @@ A small stdlib Python service (`host/bin/devbox-relay`, `devbox-relay.service`),
 3. **Relay**: `claude --resume <id> --fork-session --bg --remote-control "relay · <name>"
    --permission-mode auto <prompt>`. The fork has the whole conversation, runs in the background
    with the devbox CLI's own sign-in (which refreshes itself), and is visible in `claude agents`,
-   claude.ai/code and the phone app. Its prompt tells it to finish the task and to stop before any
-   decision that belongs to the user (sending, publishing, paying, deleting).
+   claude.ai/code and the phone app. Its prompt tells it to finish the task and, if a step is a
+   decision that belongs to the user (sending, publishing, spending, deleting), to write its question
+   and stop. This is an instruction to the model, not a filter: nothing parses the commands it runs.
    The fork is also **pinned** (its short id is added to `~/.claude/jobs/pins.json`): the Claude
    background daemon retires an unpinned idle session after about 8 h (`bg retire ...: idle-prompt`
    in `~/.claude/daemon.log`) and then exits, which shows as "Remote Control disconnected" on
@@ -71,9 +72,7 @@ A small stdlib Python service (`host/bin/devbox-relay`, `devbox-relay.service`),
    Sessions named `relay · ...` are never relayed.
 
 **In practice** (four weeks on the reference devbox): about one relay a week, always for a question
-or a permission left unanswered, one of them a deliberate test. The first thing a relay copy does
-is check what the interrupted command already did, so nothing is sent twice. The copy continues the
-task without asking, but sending, publishing, spending and deleting still need the user's approval.
+or a permission left unanswered, one of them a deliberate test. The copy is told to check what the interrupted command already did before it repeats anything, and to stop before sending, publishing, spending or deleting. This is model judgment, not a guarantee; see docs/threat-model.md.
 
 ### The guard hook
 

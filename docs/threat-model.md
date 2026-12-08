@@ -254,8 +254,9 @@ Mitigations present:
   (`host/bin/devbox-relay:58`: `MAX_ATTEMPTS = 3`); a session already handled is skipped unless the conversation moved on
   (`host/bin/devbox-relay:364`: `def already_handled`).
 - The prompt given to the copy tells it to stop and ask before sending, publishing, spending or
-  deleting (`host/bin/devbox-relay:72`: `do not act: `). That is again an instruction to the model.
-- A SessionStart hook warns the original session that it was relayed, so the work is not done twice
+  deleting (`host/bin/devbox-relay:72`: `do not act: `). That is again an instruction to the model,
+  not a command filter.
+- A SessionStart hook warns the original session that it was relayed, so the work is not repeated
   (`host/bin/devbox-relay:592`: `do not modify anything, not even to check`).
 - `RELAY_DRY_RUN=1` logs without relaying (`host/bin/devbox-relay:53`: `DRY = os.environ.get("RELAY_DRY_RUN")`).
 
@@ -266,6 +267,13 @@ Residual risk:
 - A session whose last state is "waiting" for a permission or a question is relayed after
   `RELAY_WAIT_MIN` minutes of silence, and the copy runs in `auto` permission mode, so it may decide
   that permission itself.
+- Nothing in the relay parses commands. The stop-before-sending/publishing/spending/deleting rule is
+  the prompt (model judgment) plus Claude Code's own `auto` permission mode. A deletion hidden in a
+  script the copy wrote (`shutil.rmtree`), `git clean` or `find -delete` is caught only if the model
+  recognises it. The same goes for a send done through a tool. The "check what the interrupted command
+  already did" step is also only an instruction, so a step can be repeated.
+- What actually limits the damage: everything important is in git and pushed, the nightly backup
+  (`restic`), and nothing irreplaceable lives only on the box.
 - The relay can SIGTERM the original process when it relays for `auth` or `waiting`
   (`host/bin/devbox-relay:459`: `os.kill(int(pid), signal.SIGTERM)`).
 

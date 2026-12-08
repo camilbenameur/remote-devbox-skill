@@ -12,13 +12,15 @@
 #    .git are not copied.
 #  - With --memory, the auto-memory folder of the local project whose path is
 #    --local-dev-dir is merged into the server's ~/dev memory (nothing deleted).
+#    A file that is newer on the server than on this computer is kept, and listed
+#    at the end so you can merge it by hand. --memory-overwrite copies every file.
 #    Local: ~/.claude/projects/<key>/memory, <key> = full path with every
 #    character other than A-Z a-z 0-9 replaced by '-'.
 #    Server: ~/.claude/projects/-home-<devuser>-dev/memory/
 #
 # Usage:
 #   bash client/unix/sync-claude-config.sh [--alias devbox] [--skip-skills]
-#     [--local-dev-dir DIR] [--memory] [--share-root auto|none|PATH]
+#     [--local-dev-dir DIR] [--memory] [--memory-overwrite] [--share-root auto|none|PATH]
 #   --share-root: where this computer mounts the server's home (host/40-file-share.sh),
 #     so sessions there also give file paths on this side. auto (default) finds the mount.
 set -euo pipefail
@@ -27,10 +29,11 @@ ALIAS='devbox'
 SHARE_ROOT='auto'
 SKIP_SKILLS=0
 MEMORY=0
+MEMORY_OVERWRITE=0
 LOCAL_DEV_DIR=''
 
 usage() {
-  sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 fail() { printf '[error] %s\n' "$1" >&2; exit 1; }
@@ -42,6 +45,7 @@ while [ "$#" -gt 0 ]; do
     --skip-skills)   SKIP_SKILLS=1; shift ;;
     --local-dev-dir) need_arg "$@"; LOCAL_DEV_DIR="$2"; shift 2 ;;
     --memory)        MEMORY=1; shift ;;
+    --memory-overwrite) MEMORY=1; MEMORY_OVERWRITE=1; shift ;;
     --share-root)    need_arg "$@"; SHARE_ROOT="$2"; shift 2 ;;
     -h|--help)       usage 0 ;;
     *)               printf 'Unknown option: %s\n' "$1" >&2; usage 1 ;;
@@ -130,10 +134,19 @@ if [ "$MEMORY" -eq 1 ]; then
     run 'memory archive' env COPYFILE_DISABLE=1 tar -czf "$tmp/memory.tgz" -C "$mem_dir" .
     run 'creating the memory folder' ssh "$ALIAS" "mkdir -p ~/$remote_dir"
     run 'copying memory' scp "$tmp/memory.tgz" "$ALIAS:.claude/memory-sync.tgz"
-    run 'extracting memory' ssh "$ALIAS" "tar -xzf ~/.claude/memory-sync.tgz -C ~/$remote_dir && rm -f ~/.claude/memory-sync.tgz"
+    # Unpack in a staging folder, then copy each file unless the server copy is newer.
+    # tar keeps the local modification times, so -nt compares the two edits.
+    merge='cd ~ && st=$(mktemp -d) && tar -xzf .claude/memory-sync.tgz -C "$st" && rm -f .claude/memory-sync.tgz && (cd "$st" && find . -type f | while IFS= read -r f; do d="$HOME/$R/$f"; if [ "$O" != 1 ] && [ -e "$d" ] && [ "$d" -nt "$f" ]; then echo "kept-newer: ${f#./}"; else mkdir -p "$(dirname "$d")" && cp -p "$f" "$d" || exit 1; fi; done); rc=$?; rm -rf "$st"; exit $rc'
+    merge_b64="$(printf '%s' "$merge" | base64 | tr -d '\n')"
+    ssh "$ALIAS" "echo $merge_b64 | base64 -d | R='$remote_dir' O=$MEMORY_OVERWRITE bash" > "$tmp/memory-merge.txt" || fail 'extracting memory failed'
     count="$(find "$mem_dir" -type f | wc -l | tr -d ' ')"
     echo "Memory merged: $count file(s) from $mem_dir"
     echo "  -> ~/$remote_dir on the server"
     (cd "$mem_dir" && find . -type f | sed 's|^\./|  |')
+    kept="$(sed -n 's/^kept-newer: //p' "$tmp/memory-merge.txt")"
+    if [ -n "$kept" ]; then
+      echo 'Kept on the server, because they are newer there (merge by hand, or re-run with --memory-overwrite):'
+      printf '%s\n' "$kept" | sed 's/^/  /'
+    fi
   fi
 fi

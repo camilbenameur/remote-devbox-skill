@@ -156,7 +156,7 @@ the user signed in to and confirm the account is visible, without reading privat
    `<skill>/templates/host-header.md` to the local `~/.claude/CLAUDE.md`, merges `~/.claude/skills`, and
    with `-Memory` copies the auto-memory. Re-run it when the local CLAUDE.md or skills change. Edit
    the header template, not the devbox copy. The skills merge overwrites Linux fixes made on the
-   devbox (`-SkipSkills` / `--skip-skills` avoids it); `-Memory` overwrites same-named memory files.
+   devbox (`-SkipSkills` / `--skip-skills` avoids it); `-Memory` keeps a memory file that is newer on the server and lists it (`-MemoryOverwrite` / `--memory-overwrite` replaces it).
 2. **Skills that need setup**: recreate Python environments and Node packages, fix Windows paths.
    Ask before installing system tools.
 3. **Plugins**: the app installs them in SSH sessions but their **hooks do not run**. For each enabled
